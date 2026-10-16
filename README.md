@@ -2,7 +2,7 @@
     <img src="https://img.022335.xyz/logo.png" width="64px" />
     <h1 align="center">Pixtale</h1>
     <p></p>
-    <p align="center">一个沉浸式瀑布流相册应用</p>
+    <p align="center">一个自托管云存储相册应用</p>
     <p>
         <a href="https://022335.xyz">在线演示</a> · <a href="https://docs.022335.xyz">部署文档</a> ·
         <a align="center"><a href="README_EN.md">English</a> | 简体中文</a>
