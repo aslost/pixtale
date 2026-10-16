@@ -2,7 +2,7 @@
     <img src="https://img.022335.xyz/logo.png" width="64px" />
     <h1 align="center">Pixtale</h1>
     <p></p>
-    <p align="center">An immersive masonry photo gallery</p>
+    <p align="center">A self-hosted cloud photo gallery app</p>
     <p>
         <a href="https://022335.xyz">Live Demo</a> · <a href="https://docs.022335.xyz">Deployment Guide</a> ·
         <a align="center">English | <a href="README.md">简体中文</a></a>
@@ -14,7 +14,7 @@
 
 ## 💡 Introduction
 
-**Pixtale** is a self-hosted cloud photo gallery that supports **local storage, S3, Telegram**, and other storage backends.
+**Pixtale** is a self-hosted cloud photo gallery app that supports **local storage, S3, Telegram**, and other storage backends.
 
 ## 💻 Preview
 
