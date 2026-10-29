@@ -2,10 +2,10 @@
     <img src="https://img.022335.xyz/logo.png" width="64px" />
     <h1 align="center">Pixtale</h1>
     <p></p>
-    <p align="center">一个自托管云存储相册应用</p>
+    <p align="center">一个自托管云相册应用</p>
     <p>
-        <a href="https://022335.xyz">在线演示</a> · <a href="https://docs.022335.xyz">部署文档</a> ·
-        <a align="center"><a href="README_EN.md">English</a> | 简体中文</a>
+        <a href="https://022335.xyz">在线演示</a> · <a href="https://pixtale.aslost.com">部署文档</a> ·
+        <a href="README_EN.md">English</a> | 简体中文
     </p>
     <img alt="Next.js" src="https://img.shields.io/badge/next.js-16-white?labelColor=black&logo=nextdotjs&logoColor=white&style=flat-square">
     <img alt="Docker" src="https://img.shields.io/badge/docker-ready-2496ED?labelColor=black&logo=docker&logoColor=white&style=flat-square">
@@ -14,7 +14,7 @@
 
 ## 💡 前言
 
-**Pixtale** 是一个自托管的云端存储照片相册应用，支持 **本地、S3、Telegram** 等方式作为存储空间
+**Pixtale** 是一个自托管的云端存储相册应用，支持 **本地、S3、Telegram** 等方式作为存储空间
 
 ## 💻 项目预览
 
@@ -43,7 +43,7 @@ docker run -d \
 ```
 将`ADMIN` `PASSWORD` `JWT_SECRET` 变量替换为自己的并执行， 浏览器访问`ip:8082`
 
-更多详细部署及使用教程见 [部署文档](https://doc.022335.xyz)
+更多详细部署及使用教程见 [部署文档](https://pixtale.aslost.com)
 
 ## ✨ 功能
 
