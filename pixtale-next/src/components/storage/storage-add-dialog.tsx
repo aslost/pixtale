@@ -62,10 +62,14 @@ function createStorageForm(storage?: StorageVo | null): StorageAddForm {
 // 渲染存储弹窗，并在确认后把存储配置交给父组件保存。
 export function StorageAddDialog({ title, open, storage, onOpenChange, onStorageConfirm }: StorageAddDialogProps) {
   const t = useTranslations("storage")
+  // KV 只能由 Edge 初始化写入，新增时不出现在类型选择里。
   const storageTypeOptions = [
     { label: t("local"), value: StorageTypeEnum.LOCAL, disabled: true },
     { label: t("objectStorage"), value: StorageTypeEnum.S3, disabled: false },
     { label: t("telegram"), value: StorageTypeEnum.TELEGRAM, disabled: false },
+    ...(storage?.type === StorageTypeEnum.KV
+      ? [{ label: t("kv"), value: StorageTypeEnum.KV, disabled: true }]
+      : []),
   ]
   // resetTimerRef 保存关闭动画结束后重置表单的定时器。
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -76,8 +80,8 @@ export function StorageAddDialog({ title, open, storage, onOpenChange, onStorage
 
   const isS3 = form.type === StorageTypeEnum.S3
   const isTelegram = form.type === StorageTypeEnum.TELEGRAM
-  // 编辑本地存储时不允许修改类型。
-  const typeLocked = Boolean(storage && storage.type === StorageTypeEnum.LOCAL)
+  // 编辑本地或 KV 存储时不允许修改类型。
+  const typeLocked = Boolean(storage && (storage.type === StorageTypeEnum.LOCAL || storage.type === StorageTypeEnum.KV))
 
   useEffect(() => {
     return () => {

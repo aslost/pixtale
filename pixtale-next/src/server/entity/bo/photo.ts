@@ -28,6 +28,35 @@ interface PhotoExistsBo {
   albumId?: string | null;
 }
 
+// 上传文本字段。multipart 另含 file、preview、thumbnail。
+interface PhotoAddBo {
+  lock: string;
+  storageId: string;
+  lastModified?: number | null;
+  albumId?: string | null;
+  // exif 为前端解析后的 JSON 字符串。
+  exif?: string | null;
+  // hash1 为前端生成的 ThumbHash hex。
+  hash1?: string | null;
+  // sha1 为 Edge 前端计算的原图 SHA-1，后端不再计算。
+  sha1?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+// 对象已直传到存储后，只提交键和元信息。
+interface PhotoDirectAddBo extends PhotoAddBo {
+  name: string;
+  type: string;
+  size: number;
+  photoId: string;
+  key: string;
+  preview: string;
+  thumbnail: string;
+  previewSize: number;
+  thumbnailSize: number;
+}
+
 interface PhotoRecycleBo {
   photoIds: string[];
 }
@@ -48,5 +77,5 @@ interface PhotoDeleteBo {
 
 
 
-export type { PhotoDeleteBo, PhotoExistsBo, PhotoFavoriteBo, PhotoListBo, PhotoRecycleBo, PhotoRestoreBo, PhotoTakenDateListBo };
+export type { PhotoAddBo, PhotoDeleteBo, PhotoDirectAddBo, PhotoExistsBo, PhotoFavoriteBo, PhotoListBo, PhotoRecycleBo, PhotoRestoreBo, PhotoTakenDateListBo };
 

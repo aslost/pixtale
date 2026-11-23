@@ -270,6 +270,7 @@
   "storage.local": "Local Storage",
   "storage.objectStorage": "Object Storage",
   "storage.telegram": "Telegram",
+  "storage.kv": "KV",
   "storage.namePlaceholder": "Enter a storage name",
   "storage.typePlaceholder": "Select a storage type",
   "storage.domainPlaceholder": "Public domain (optional)",

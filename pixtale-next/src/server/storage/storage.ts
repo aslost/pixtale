@@ -5,6 +5,7 @@ import { storageService } from '@/server/service/storage-service';
 import '@/server/storage/local-storage';
 import '@/server/storage/s3-storage';
 import '@/server/storage/telegram-storage';
+import '@/server/storage/kv-storage';
 import { resolveStorageStrategy } from '@/server/storage/storage-registry';
 import { type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject } from '@/server/storage/storage-types';
 
@@ -69,7 +70,7 @@ const storage = {
     }
 
     return strategy.delete(key, fileStorage);
-  }
+  },
 };
 
 export { storage };

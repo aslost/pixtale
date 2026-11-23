@@ -15,4 +15,17 @@ interface StorageUsageVo {
   size: number;
 }
 
-export type { StorageSelectVo, StorageUsageVo, StorageVo };
+interface StorageUploadUrlFileVo {
+  key: string;
+  url: string;
+  headers: Record<string, string>;
+}
+
+interface StorageUploadUrlVo {
+  photoId: string;
+  original: StorageUploadUrlFileVo;
+  preview: StorageUploadUrlFileVo;
+  thumbnail: StorageUploadUrlFileVo;
+}
+
+export type { StorageSelectVo, StorageUploadUrlFileVo, StorageUploadUrlVo, StorageUsageVo, StorageVo };

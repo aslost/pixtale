@@ -1,7 +1,8 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, type PutObjectCommandInput, S3Client } from '@aws-sdk/client-s3';
-import { type ReadBody, type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject } from '@/server/storage/storage-types';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { type ReadBody, type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject, type StorageUploadUrl } from '@/server/storage/storage-types';
 import { registerStorageStrategy } from '@/server/storage/storage-registry';
 import { type Storage } from '@/server/entity/storage';
 import { StorageTypeEnum } from '@/server/enums/storage-enum';
@@ -10,10 +11,12 @@ import { formatHttpUrl } from '@/lib/url';
 
 // 这个模块实现 S3 存储策略。
 
+const UPLOAD_URL_EXPIRES = 60 * 60;
+
 class S3StorageStrategy implements StorageStrategy {
 
-  // 根据存储配置创建 S3 客户端。
-  private createClient(storage: Storage) {
+  // 根据存储配置创建 S3 客户端。直传签名关闭默认校验和，避免浏览器 PUT 对不上签名。
+  private createClient(storage: Storage, presign = false) {
     const region = storage.region?.trim() || 'auto';
     const endpoint = formatHttpUrl(storage.endpoint);
     const accessKeyId = storage.accessKey?.trim();
@@ -30,7 +33,11 @@ class S3StorageStrategy implements StorageStrategy {
       credentials: {
         accessKeyId,
         secretAccessKey
-      }
+      },
+      ...(presign ? {
+        requestChecksumCalculation: 'WHEN_REQUIRED' as const,
+        responseChecksumValidation: 'WHEN_REQUIRED' as const,
+      } : {}),
     });
   }
 
@@ -132,6 +139,56 @@ class S3StorageStrategy implements StorageStrategy {
       contentRange: res.ContentRange,
       acceptRanges: res.AcceptRanges === 'bytes' || Boolean(res.ContentRange),
     };
+  }
+
+  // 收集已写入签名的请求头，浏览器 PUT 时必须原样带上。
+  private signedHeaders(file: StorageUploadObject, options: Partial<PutObjectCommandInput>) {
+    const headers: Record<string, string> = {};
+    const contentType = file.type || options.ContentType;
+
+    if (contentType) {
+      headers['Content-Type'] = contentType;
+    }
+
+    if (options.CacheControl) {
+      headers['Cache-Control'] = options.CacheControl;
+    }
+
+    if (options.ContentDisposition) {
+      headers['Content-Disposition'] = options.ContentDisposition;
+    }
+
+    return headers;
+  }
+
+  // 为多个对象生成临时 PUT 地址。
+  async getUploadUrl(files: StorageUploadObject[], storage: Storage): Promise<StorageUploadUrl[]> {
+    const client = this.createClient(storage, true);
+    const bucket = storage.bucket?.trim();
+
+    if (!bucket) {
+      throw new BizError('s3.bucketRequired');
+    }
+
+    const urls: StorageUploadUrl[] = [];
+
+    for (const file of files) {
+      const putOptions = file.metadata ? this.buildPutOptions(file.metadata) : {};
+      const input: PutObjectCommandInput = {
+        Bucket: bucket,
+        Key: file.key,
+        ...putOptions,
+        ...(file.type ? { ContentType: file.type } : {}),
+      };
+
+      urls.push({
+        key: file.key,
+        url: await getSignedUrl(client, new PutObjectCommand(input), { expiresIn: UPLOAD_URL_EXPIRES }),
+        headers: this.signedHeaders(file, input),
+      });
+    }
+
+    return urls;
   }
 
   // 从 S3 删除一个或多个文件。

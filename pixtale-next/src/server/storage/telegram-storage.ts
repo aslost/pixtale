@@ -1,5 +1,5 @@
 import { openAsBlob } from 'node:fs';
-import { type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject } from '@/server/storage/storage-types';
+import { type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject, type StorageUploadUrl } from '@/server/storage/storage-types';
 import { registerStorageStrategy } from '@/server/storage/storage-registry';
 import { type Storage } from '@/server/entity/storage';
 import { StorageTypeEnum } from '@/server/enums/storage-enum';
@@ -108,6 +108,13 @@ class TelegramStorageStrategy implements StorageStrategy {
       contentRange: response.status === 206 ? response.headers.get('content-range') ?? undefined : undefined,
       acceptRanges: response.headers.get('accept-ranges') === 'bytes' || response.status === 206,
     };
+  }
+
+  // Telegram 暂不生成临时上传地址。
+  async getUploadUrl(files: StorageUploadObject[], storage: Storage): Promise<StorageUploadUrl[]> {
+    void files;
+    void storage;
+    return [];
   }
 
   // Telegram 删除暂不执行，保留远端文件。

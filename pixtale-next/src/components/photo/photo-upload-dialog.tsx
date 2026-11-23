@@ -39,6 +39,10 @@ import { OverlayScrollbars } from "overlayscrollbars"
 import { PhotoUploadSettings, readPhotoUploadSettings } from "@/components/photo/photo-upload-settings"
 import { getMediaType } from "@/lib/media"
 import { COVER_SIZE, createPhotoCover } from "@/lib/upload-cover"
+import { uploadPhotoDirect } from "@/lib/upload-direct"
+import { createUploadDerived } from "@/lib/upload-derived"
+import { isEdgeRuntime } from "@/server/const/runtime"
+import { StorageTypeEnum } from "@/server/enums/storage-enum"
 import { useStorageStore } from "@/store/storage-store"
 import { usePhotoStore } from "@/store/photo-store"
 import { useAlbumStore } from "@/store/album-store"
@@ -440,20 +444,87 @@ export function PhotoUploadDialog() {
         return
       }
 
-      const formData = new FormData()
-      formData.set("lock", item.id)
-      formData.set("storageId", currentStorageId)
-      formData.set("file", item.file)
-      formData.set("lastModified", String(item.file.lastModified))
-      if (item.albumId) {
-        formData.set("albumId", item.albumId)
+      // Edge 时在这张文件开始上传时出派生图；视频先用 mediabunny 抽帧。Node 直接上传由服务端处理。
+      let derived
+      try {
+        derived = await createUploadDerived(item.file)
+      } catch {
+        setPreviews(previewsRef.current.map((p) => (
+          p.id === item.id ? { ...p, progress: 100, status: "failed" } : p
+        )))
+        return
       }
 
-      const result = await uploadPhotoAdd(formData, (progress) => {
+      if (pausedRef.current) {
+        setPreviews(previewsRef.current.map((p) => (
+          p.id === item.id ? { ...p, progress: 100, status: "new" } : p
+        )))
+        return
+      }
+
+      const onProgress = (progress: number) => {
         setPreviews(previewsRef.current.map((p) => (
           p.id === item.id ? { ...p, progress } : p
         )))
-      }, (abort) => abortMapRef.current.set(preview.id, abort))
+      }
+      const registerAbort = (abort: () => void) => abortMapRef.current.set(preview.id, abort)
+      const storageType = storages.find((storage) => storage.storageId === currentStorageId)?.type
+      let result: PhotoAddResultVo
+
+      // Edge 下对象存储不论文件大小都直传，完成后再保存记录。
+      if (isEdgeRuntime() && storageType === StorageTypeEnum.S3) {
+        if (!derived) {
+          setPreviews(previewsRef.current.map((p) => (
+            p.id === item.id ? { ...p, progress: 100, status: "failed" } : p
+          )))
+          return
+        }
+
+        result = await uploadPhotoDirect({
+          file: item.file,
+          preview: derived.preview,
+          thumbnail: derived.thumbnail,
+          storageId: currentStorageId,
+          type: getMediaType(item.file),
+          checksum,
+          lock: item.id,
+          albumId: item.albumId,
+          lastModified: item.file.lastModified,
+          exif: derived.exif,
+          hash1: derived.hash1,
+          width: derived.width,
+          height: derived.height,
+          onProgress,
+          registerAbort,
+        })
+      } else {
+        const formData = new FormData()
+        formData.set("lock", item.id)
+        formData.set("storageId", currentStorageId)
+        formData.set("lastModified", String(item.file.lastModified))
+        if (isEdgeRuntime()) {
+          formData.set("sha1", checksum)
+        }
+        if (item.albumId) {
+          formData.set("albumId", item.albumId)
+        }
+
+        formData.set("file", item.file)
+
+        if (derived) {
+          formData.set("buff", "1")
+          formData.set("preview", derived.preview, "preview.jpg")
+          formData.set("thumbnail", derived.thumbnail, "thumbnail.webp")
+          formData.set("hash1", derived.hash1)
+          formData.set("width", String(derived.width))
+          formData.set("height", String(derived.height))
+          if (derived.exif) {
+            formData.set("exif", derived.exif)
+          }
+        }
+
+        result = await uploadPhotoAdd(formData, onProgress, registerAbort)
+      }
 
       if (result.duplicate) {
         setPreviews(previewsRef.current.map((p) => (

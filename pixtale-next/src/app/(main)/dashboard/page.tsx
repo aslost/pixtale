@@ -53,6 +53,7 @@ const memoryConfig = {
 // 两张饼图分别使用独立调色板，数据项按颜色数组顺序映射。
 const photoTypeColors = ["#0868ac", "#43a2ca", "#7bccc4", "#bae4bc", "#f0f9e8"];
 const storageColors = ["#0868ac", "#43a2ca", "#7bccc4", "#bae4bc", "#f0f9e8"];
+
 // 内存容量在 GB 以下四舍五入为整数，GB 及以上保留一位小数。
 function formatMemoryCapacity(size: number) {
   return formatCapacity(size, size < 1024 ** 3 ? 0 : 1);
@@ -138,7 +139,7 @@ export default function Page() {
         clearTimeout(timer);
       }
     };
-  }, []);
+  }, [realtimeEnabled]);
 
   const resourceUsage = createResourceUsage(systemInfo);
   // photoTypeUsage 将类型分组数量转换为切片，使用稳定的图表键避免类型名影响 CSS。
@@ -243,135 +244,135 @@ export default function Page() {
             </Card>
           </div>
           <div className="grid gap-5 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-4">
-                  <CardTitle className="text-sm font-medium">
-                    {t("cpu")}
-                  </CardTitle>
-                  <span className="text-sm font-medium">
-                    {systemInfo.currentCpuUsage}%
-                  </span>
-                </div>
-              </CardHeader>
-              <CardContent className="px-2 pt-2 sm:px-4 sm:pt-4">
-                <ChartContainer config={cpuConfig} className="aspect-auto h-[200px] w-full">
-                  <AreaChart data={resourceUsage}>
-                    <defs>
-                      <linearGradient id="fillCpu" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--color-cpu)" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="var(--color-cpu)" stopOpacity={0.1}/>
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} />
-                    <XAxis
-                      dataKey="time"
-                      type="category"
-                      ticks={["60", "0"]}
-                      tickFormatter={(value: string) => value === "60" ? "60s" : value}
-                      interval={0}
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                    />
-                    <YAxis
-                      domain={[0, 100]}
-                      ticks={[0, 25, 50, 75, 100]}
-                      tickFormatter={(value: number) => String(value)}
-                      tickLine={false}
-                      axisLine={false}
-                      width={26}
-                    />
-                    <ChartTooltip
-                      cursor={false}
-                      content={
-                        <ChartTooltipContent
-                          indicator="dot"
-                          valueFormatter={(value) => `${value}%`}
-                          labelFormatter={(_, payload) =>
-                            formatUsageTime(payload[0]?.payload?.cpuCreatedAt)
-                          }
-                        />
-                      }
-                    />
-                    <Area type="monotoneX" dataKey="cpu" stroke="var(--color-cpu)" fill="url(#fillCpu)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false}/>
-                  </AreaChart>
-                </ChartContainer>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-4">
-                  <CardTitle className="text-sm font-medium">
-                    {t("memory")}
-                  </CardTitle>
-                  <span className="text-sm font-medium">
-                    {formatMemoryCapacity(systemInfo.currentMemoryUsed)} /{" "}
-                    {formatMemoryCapacity(systemInfo.memoryTotal)}
-                  </span>
-                </div>
-              </CardHeader>
-              <CardContent className="px-2 pt-2 sm:px-4 sm:pt-4">
-                <ChartContainer config={memoryConfig} className="aspect-auto h-[200px] w-full">
-                  <AreaChart data={resourceUsage}>
-                    <defs>
-                      <linearGradient id="fillMemory" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--color-memory)" stopOpacity={0.8}/>
-                        <stop offset="95%" stopColor="var(--color-memory)" stopOpacity={0.1}/>
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} />
-                    <XAxis
-                      dataKey="time"
-                      type="category"
-                      ticks={["60", "0"]}
-                      tickFormatter={(value: string) => value === "60" ? "60s" : value}
-                      interval={0}
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                    />
-                    <YAxis
-                      domain={[0, 100]}
-                      ticks={[0, 25, 50, 75, 100]}
-                      tickFormatter={(value: number) => String(value)}
-                      tickLine={false}
-                      axisLine={false}
-                      width={26}
-                    />
-                    <ChartTooltip
-                      cursor={false}
-                      content={
-                        <ChartTooltipContent
-                          indicator="dot"
-                          formatter={(_, _name, item) => (
-                            <>
-                              <span
-                                className="size-2.5 shrink-0 rounded-[2px]"
-                                style={{ backgroundColor: item.color }}
-                              />
-                              <div className="flex flex-1 justify-between gap-4">
-                                <span className="text-muted-foreground">
-                                  {memoryConfig.memory.label}
-                                </span>
-                                <span className="font-mono font-medium text-foreground tabular-nums">
-                                  {formatMemoryCapacity(Number(item.payload.memoryBytes))}
-                                </span>
-                              </div>
-                            </>
-                          )}
-                          labelFormatter={(_, payload) =>
-                            formatUsageTime(payload[0]?.payload?.memoryCreatedAt)
-                          }
-                        />
-                      }
-                    />
-                    <Area type="monotoneX" dataKey="memory" stroke="var(--color-memory)" fill="url(#fillMemory)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false}/>
-                  </AreaChart>
-                </ChartContainer>
-              </CardContent>
-            </Card>
-          </div>
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-4">
+                    <CardTitle className="text-sm font-medium">
+                      {t("cpu")}
+                    </CardTitle>
+                    <span className="text-sm font-medium">
+                      {systemInfo.currentCpuUsage}%
+                    </span>
+                  </div>
+                </CardHeader>
+                <CardContent className="px-2 pt-2 sm:px-4 sm:pt-4">
+                  <ChartContainer config={cpuConfig} className="aspect-auto h-[200px] w-full">
+                    <AreaChart data={resourceUsage}>
+                      <defs>
+                        <linearGradient id="fillCpu" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="var(--color-cpu)" stopOpacity={0.8}/>
+                          <stop offset="95%" stopColor="var(--color-cpu)" stopOpacity={0.1}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} />
+                      <XAxis
+                        dataKey="time"
+                        type="category"
+                        ticks={["60", "0"]}
+                        tickFormatter={(value: string) => value === "60" ? "60s" : value}
+                        interval={0}
+                        tickLine={false}
+                        axisLine={false}
+                        tickMargin={8}
+                      />
+                      <YAxis
+                        domain={[0, 100]}
+                        ticks={[0, 25, 50, 75, 100]}
+                        tickFormatter={(value: number) => String(value)}
+                        tickLine={false}
+                        axisLine={false}
+                        width={26}
+                      />
+                      <ChartTooltip
+                        cursor={false}
+                        content={
+                          <ChartTooltipContent
+                            indicator="dot"
+                            valueFormatter={(value) => `${value}%`}
+                            labelFormatter={(_, payload) =>
+                              formatUsageTime(payload[0]?.payload?.cpuCreatedAt)
+                            }
+                          />
+                        }
+                      />
+                      <Area type="monotoneX" dataKey="cpu" stroke="var(--color-cpu)" fill="url(#fillCpu)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false}/>
+                    </AreaChart>
+                  </ChartContainer>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-4">
+                    <CardTitle className="text-sm font-medium">
+                      {t("memory")}
+                    </CardTitle>
+                    <span className="text-sm font-medium">
+                      {formatMemoryCapacity(systemInfo.currentMemoryUsed)} /{" "}
+                      {formatMemoryCapacity(systemInfo.memoryTotal)}
+                    </span>
+                  </div>
+                </CardHeader>
+                <CardContent className="px-2 pt-2 sm:px-4 sm:pt-4">
+                  <ChartContainer config={memoryConfig} className="aspect-auto h-[200px] w-full">
+                    <AreaChart data={resourceUsage}>
+                      <defs>
+                        <linearGradient id="fillMemory" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="var(--color-memory)" stopOpacity={0.8}/>
+                          <stop offset="95%" stopColor="var(--color-memory)" stopOpacity={0.1}/>
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} />
+                      <XAxis
+                        dataKey="time"
+                        type="category"
+                        ticks={["60", "0"]}
+                        tickFormatter={(value: string) => value === "60" ? "60s" : value}
+                        interval={0}
+                        tickLine={false}
+                        axisLine={false}
+                        tickMargin={8}
+                      />
+                      <YAxis
+                        domain={[0, 100]}
+                        ticks={[0, 25, 50, 75, 100]}
+                        tickFormatter={(value: number) => String(value)}
+                        tickLine={false}
+                        axisLine={false}
+                        width={26}
+                      />
+                      <ChartTooltip
+                        cursor={false}
+                        content={
+                          <ChartTooltipContent
+                            indicator="dot"
+                            formatter={(_, _name, item) => (
+                              <>
+                                <span
+                                  className="size-2.5 shrink-0 rounded-[2px]"
+                                  style={{ backgroundColor: item.color }}
+                                />
+                                <div className="flex flex-1 justify-between gap-4">
+                                  <span className="text-muted-foreground">
+                                    {memoryConfig.memory.label}
+                                  </span>
+                                  <span className="font-mono font-medium text-foreground tabular-nums">
+                                    {formatMemoryCapacity(Number(item.payload.memoryBytes))}
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                            labelFormatter={(_, payload) =>
+                              formatUsageTime(payload[0]?.payload?.memoryCreatedAt)
+                            }
+                          />
+                        }
+                      />
+                      <Area type="monotoneX" dataKey="memory" stroke="var(--color-memory)" fill="url(#fillMemory)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false}/>
+                    </AreaChart>
+                  </ChartContainer>
+                </CardContent>
+              </Card>
+            </div>
           <div className="grid gap-5 md:grid-cols-3">
             <Card>
               <CardHeader>
@@ -425,43 +426,43 @@ export default function Page() {
                   {t("systemInfo")}
                 </CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-3 text-sm">
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {t("operatingSystem")}
-                    </span>
-                    <span className="font-medium">
-                      {systemInfo.operatingSystem || "-"}
-                    </span>
+                <CardContent>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">
+                        {t("operatingSystem")}
+                      </span>
+                      <span className="font-medium">
+                        {systemInfo.operatingSystem || "-"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">
+                        {t("systemArchitecture")}
+                      </span>
+                      <span className="font-medium">
+                        {systemInfo.systemArchitecture || "-"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">
+                        {t("cpuCount")}
+                      </span>
+                      <span className="font-medium">
+                        {systemInfo.cpuCount > 0 ? `${systemInfo.cpuCount}${t("cpuCountUnit")}` : "-"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">
+                        {t("memoryTotal")}
+                      </span>
+                      <span className="font-medium">
+                        {formatMemoryCapacity(systemInfo.memoryTotal)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {t("systemArchitecture")}
-                    </span>
-                    <span className="font-medium">
-                      {systemInfo.systemArchitecture || "-"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {t("cpuCount")}
-                    </span>
-                    <span className="font-medium">
-                      {systemInfo.cpuCount > 0 ? `${systemInfo.cpuCount}${t("cpuCountUnit")}` : "-"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">
-                      {t("memoryTotal")}
-                    </span>
-                    <span className="font-medium">
-                      {formatMemoryCapacity(systemInfo.memoryTotal)}
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
           </div>
         </main>
       </SidebarInset>

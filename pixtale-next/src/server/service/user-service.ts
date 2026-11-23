@@ -15,6 +15,8 @@ import { AUTH_CACHE_KEY } from '@/server/const/cache';
 import { AUTH_CACHE_TTL } from '@/server/const/global';
 import { albumService } from '@/server/service/album-service';
 import { photoService } from '@/server/service/photo-service';
+import { isEdgeRuntime } from '@/server/const/runtime';
+import { KV_STORAGE_ID, LOCAL_STORAGE_ID } from '@/server/enums/storage-enum';
 import { storage } from '@/server/storage/storage';
 
 // 这个模块处理用户数据查询和写入相关业务。
@@ -28,6 +30,11 @@ const userService = {
       .from(userTab);
 
     return Number(result.total);
+  },
+
+  // 头像使用的存储 id：Edge 走 KV，本地走本地存储。
+  profileStorageId(): string {
+    return isEdgeRuntime() ? KV_STORAGE_ID : LOCAL_STORAGE_ID;
   },
 
   // 根据环境变量 ADMIN、PASSWORD 初始化管理员，不存在则创建，已存在则跳过。
@@ -114,7 +121,7 @@ const userService = {
       .limit(1);
 
     if (user?.avatar) {
-      await storage.delete(`profile/${user.avatar}`, 'local');
+      await storage.delete(`profile/${user.avatar}`, this.profileStorageId());
     }
 
     const avatarKey = `${createId()}.webp`;
@@ -128,7 +135,7 @@ const userService = {
       key: `profile/${avatarKey}`,
       body: Buffer.from(match[1], 'base64'),
       type: 'image/webp',
-    }], 'local');
+    }], this.profileStorageId());
 
     await orm.update(userTab)
       .set({
@@ -150,7 +157,7 @@ const userService = {
     }
 
     try {
-      return await storage.get(`profile/${key}`, 'local');
+      return await storage.get(`profile/${key}`, this.profileStorageId());
     } catch {
       return null;
     }
@@ -371,7 +378,7 @@ const userService = {
       .limit(1);
 
     if (user?.avatar) {
-      await storage.delete(`profile/${user.avatar}`, 'local');
+      await storage.delete(`profile/${user.avatar}`, this.profileStorageId());
     }
 
     await photoService.deleteByUserOrStorage(deleteUserId);

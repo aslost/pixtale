@@ -16,6 +16,7 @@ import {
   type PhotoRestoreBo,
   type PhotoTakenDateListBo,
 } from '@/server/entity/bo/photo';
+import { isEdgeRuntime } from '@/server/const/runtime';
 import { PHOTO_LIST_PAGE_SIZE } from '@/server/const/global';
 import { PhotoFavoriteEnum, PhotoStatusEnum } from '@/server/enums/photo-enum';
 import { AlbumPublicEnum } from '@/server/enums/album-enum';
@@ -29,16 +30,16 @@ import { albumService } from '@/server/service/album-service';
 import { settingService } from '@/server/service/setting-service';
 import { SettingSyncDeleteEnum } from '@/server/enums/setting-enum';
 import { formatHttpUrl, toMediaUrl } from '@/lib/url';
-import { fileChecksumFromPath } from '@/server/lib/crypto';
+import { fileChecksumFromBuffer } from '@/server/lib/photo-checksum';
 import { processPhotoImages } from '@/server/lib/photo-process';
-import { readPhotoExif } from '@/server/lib/photo-exif';
+import { parseUploadedExif, readPhotoExif, type UploadedExifMeta } from '@/server/lib/photo-exif';
 import { type Exif } from '@/server/entity/exif';
 import { exifService } from '@/server/service/exif-service';
 import { buildPhotoKey, buildPreviewKey, buildThumbnailKey } from '@/server/lib/photo-path';
 import { type File as PhotoFile, fileTab } from '@/server/entity/file';
 import { fileService } from '@/server/service/file-service';
 import { FileTypeEnum } from '@/server/enums/file-enum';
-import { type PhotoUpload } from '@/server/lib/photo-upload';
+import { type PhotoUpload, withOriginalFile } from '@/server/lib/photo-upload';
 import { readVideoDuration, readVideoFrame } from '@/server/lib/video-process';
 
 // 这个模块处理照片数据查询相关业务。
@@ -368,10 +369,10 @@ const photoService = {
     return { duplicate: true, photoId: duplicatePhoto.photoId };
   },
 
-  // 上传照片或视频，视频先提取第一帧，再生成 preview、thumbnail 和元信息。
+  // 上传照片或视频。有 buff 时用前端派生图，否则仅 Node 出图。
   async add(upload: PhotoUpload, userId: string): Promise<PhotoAddResultVo> {
 
-    const { name, path, size, storageId, albumId, lastModified } = upload;
+    const { name, size, storageId, albumId, lastModified } = upload;
 
     if (!storageId) {
       throw new BizError('storage.configRequired');
@@ -384,7 +385,15 @@ const photoService = {
       throw new BizError('storage.notFound');
     }
 
-    const checksum = await fileChecksumFromPath(path);
+    const direct = upload.direct;
+
+    // Edge 和直传使用前端传入的 sha1，不再在后端计算。
+    const checksum = direct || isEdgeRuntime() ? upload.sha1.trim() : fileChecksumFromBuffer(upload.body);
+
+    if (direct && !checksum) {
+      throw new BizError('photo.uploadInvalid');
+    }
+
     const existed = await this.exists({ checksum, name }, userId);
 
     // 文件已存在时不再入库；带了相册 id 就补一次关联。
@@ -399,72 +408,96 @@ const photoService = {
       return { photo: null, duplicate: true };
     }
 
-    // 先按原文件内容识别类型，读取失败时沿用上传类型。
-    const meta = await readPhotoExif(path);
+    const meta = await this.resolveUploadMeta(upload);
     const type = meta.type ?? upload.type;
     const typeDesc = meta.typeDesc ?? (type.split('/').pop() || type);
-    // 视频先提取封面，再按图片流程生成派生图。
     const isVideo = type.startsWith('video/');
-    const coverPath = isVideo
-      ? await readVideoFrame(path, join(upload.directory, 'frame.png'))
-      : path;
-    const images = await processPhotoImages(coverPath);
     const takenTime = meta.takenTime ?? new Date(lastModified > 0 ? lastModified : Date.now()).toISOString();
-    const duration = isVideo ? await readVideoDuration(path) : null;
-    const key = await this.resolvePhotoKey(userId, name);
-    const photoId = createId();
-    const preview = buildPreviewKey(userId, photoId);
-    const thumbnail = buildThumbnailKey(userId, photoId);
+    const duration = isVideo
+      ? (meta.duration ?? (direct || isEdgeRuntime() ? null : await withOriginalFile(upload, (path) => readVideoDuration(path))))
+      : null;
 
-    const cacheMetadata = [['Cache-Control', 'private, max-age=604800']];
-    const originalMetadata = [
-      ...cacheMetadata,
-      ['Content-Disposition', buildContentDisposition(name)]
-    ];
-    const previewMetadata = [
-      ...cacheMetadata,
-      ['Content-Disposition', buildContentDisposition(name, '_preview.jpg')]
-    ];
-    const thumbnailMetadata = [
-      ...cacheMetadata,
-      ['Content-Disposition', buildContentDisposition(name, '_thumb.webp')]
-    ];
+    let key: string;
+    let photoId: string;
+    let preview: string;
+    let thumbnail: string;
+    let width: number;
+    let height: number;
+    let thumbHash: string;
+    let previewSize: number;
+    let thumbnailSize: number;
 
-    const uploadFiles = [
-      {
-        key,
-        path,
-        type,
-        metadata: originalMetadata,
-      },
-      {
-        key: preview,
-        body: images.previewBuffer,
-        type: 'image/jpeg',
-        metadata: previewMetadata,
-      },
-      {
-        key: thumbnail,
-        body: images.thumbnailBuffer,
-        type: 'image/webp',
-        metadata: thumbnailMetadata,
-      },
-    ];
+    if (direct) {
+      if (fileStorage.type !== StorageTypeEnum.S3) {
+        throw new BizError('storage.uploadUnsupported');
+      }
 
-    await storage.put(uploadFiles, storageId);
+      this.assertDirectUpload(userId, direct);
+      key = direct.key;
+      photoId = direct.photoId;
+      preview = direct.preview;
+      thumbnail = direct.thumbnail;
+      width = upload.width;
+      height = upload.height;
+      thumbHash = upload.hash1;
+      previewSize = direct.previewSize;
+      thumbnailSize = direct.thumbnailSize;
+    } else {
+      const images = await this.resolveDerivedImages(upload, type);
+      key = await this.resolvePhotoKey(userId, name);
+      photoId = createId();
+      preview = buildPreviewKey(userId, photoId);
+      thumbnail = buildThumbnailKey(userId, photoId);
+      width = images.width;
+      height = images.height;
+      thumbHash = images.thumbHash;
+      previewSize = images.previewBuffer.length;
+      thumbnailSize = images.thumbnailBuffer.length;
+
+      const cacheMetadata = [['Cache-Control', 'private, max-age=604800']];
+      await storage.put([
+        {
+          key,
+          body: upload.body,
+          type,
+          metadata: [
+            ...cacheMetadata,
+            ['Content-Disposition', buildContentDisposition(name)]
+          ],
+        },
+        {
+          key: preview,
+          body: images.previewBuffer,
+          type: 'image/jpeg',
+          metadata: [
+            ...cacheMetadata,
+            ['Content-Disposition', buildContentDisposition(name, '_preview.jpg')]
+          ],
+        },
+        {
+          key: thumbnail,
+          body: images.thumbnailBuffer,
+          type: 'image/webp',
+          metadata: [
+            ...cacheMetadata,
+            ['Content-Disposition', buildContentDisposition(name, '_thumb.webp')]
+          ],
+        },
+      ], storageId);
+    }
 
     const now = new Date().toISOString();
 
     const [photo] = await orm.insert(photoTab).values({
       photoId,
       name,
-      thumbHash: images.thumbHash,
+      thumbHash,
       checksum,
       type,
       typeDesc,
       size,
-      width: images.width,
-      height: images.height,
+      width,
+      height,
       duration,
       takenTime,
       createTime: now,
@@ -475,10 +508,14 @@ const photoService = {
     }).returning();
 
     const files = await fileService.save([
-      { fileId: createId(), photoId, key: uploadFiles[0].key, type: FileTypeEnum.ORIGINAL, fileType: type, size },
-      { fileId: createId(), photoId, key: uploadFiles[1].key, type: FileTypeEnum.PREVIEW, fileType: 'image/jpeg', size: images.previewBuffer.length },
-      { fileId: createId(), photoId, key: uploadFiles[2].key, type: FileTypeEnum.THUMBNAIL, fileType: 'image/webp', size: images.thumbnailBuffer.length },
+      { fileId: createId(), photoId, key, type: FileTypeEnum.ORIGINAL, fileType: type, size },
+      { fileId: createId(), photoId, key: preview, type: FileTypeEnum.PREVIEW, fileType: 'image/jpeg', size: previewSize },
+      { fileId: createId(), photoId, key: thumbnail, type: FileTypeEnum.THUMBNAIL, fileType: 'image/webp', size: thumbnailSize },
     ]);
+
+    if (direct) {
+      await storageService.deleteTmp([key, preview, thumbnail], userId);
+    }
 
     await exifService.save(photoId, {
       exif: meta.exif,
@@ -506,6 +543,54 @@ const photoService = {
       }),
       duplicate: false,
     };
+  },
+
+  // 校验直传键属于当前用户，且高清图、缩略图路径与照片 id 一致。
+  assertDirectUpload(userId: string, direct: NonNullable<PhotoUpload['direct']>) {
+    const prefix = `photos/${userId}/`;
+
+    if (!direct.photoId || !direct.key.startsWith(prefix) || direct.key.includes('..')) {
+      throw new BizError('photo.uploadInvalid');
+    }
+
+    if (direct.preview !== buildPreviewKey(userId, direct.photoId) || direct.thumbnail !== buildThumbnailKey(userId, direct.photoId)) {
+      throw new BizError('photo.uploadInvalid');
+    }
+  },
+
+  // 有 buff 时用前端 exif；否则仅 Node 落临时文件读取。Edge 缺少派生图时失败。
+  async resolveUploadMeta(upload: PhotoUpload): Promise<UploadedExifMeta> {
+    if (upload.buff) {
+      return parseUploadedExif(upload.exif, upload.type);
+    }
+
+    return withOriginalFile(upload, (path) => readPhotoExif(path));
+  },
+
+  // 有 buff 时直接使用前端预览和缩图；否则仅 Node 落临时文件出图。
+  async resolveDerivedImages(upload: PhotoUpload, type: string): Promise<{
+    previewBuffer: Buffer;
+    thumbnailBuffer: Buffer;
+    width: number;
+    height: number;
+    thumbHash: string;
+  }> {
+    if (upload.buff && upload.previewBuffer && upload.thumbnailBuffer) {
+      return {
+        previewBuffer: upload.previewBuffer,
+        thumbnailBuffer: upload.thumbnailBuffer,
+        width: upload.width,
+        height: upload.height,
+        thumbHash: upload.hash1,
+      };
+    }
+
+    return withOriginalFile(upload, async (path, directory) => {
+      const coverPath = type.startsWith('video/')
+        ? await readVideoFrame(path, join(directory, 'frame.png'))
+        : path;
+      return processPhotoImages(coverPath);
+    });
   },
 
   // 把当前用户的指定照片移动到回收站，并记录回收时间。
@@ -626,12 +711,12 @@ const photoService = {
         whereList.push(eq(photoTab.storageId, storageId));
       }
 
-      // 每次只取 100 条，避免一次删除过多照片导致存储请求或 SQL 参数过大。
+      // 每次只取 95 条，避免一次删除过多照片导致存储请求或 SQL 参数过大。
       const photos = await orm
         .select()
         .from(photoTab)
         .where(and(...whereList))
-        .limit(100);
+        .limit(95);
 
       if (!photos.length) {
         return;
@@ -705,12 +790,12 @@ const photoService = {
         whereList.push(eq(photoTab.userId, params.userId));
       }
 
-      // 每次只取 100 条，避免一次清理太多照片导致存储删除请求过大。
+      // 每次只取 95 条，避免一次清理太多照片导致存储删除请求过大。
       const photos = await orm
         .select()
         .from(photoTab)
         .where(and(...whereList))
-        .limit(100);
+        .limit(95);
 
       if (!photos.length) {
         return;

@@ -1,9 +1,10 @@
-import { SETTING_KEY } from '@/server/const/global';
-import { type Setting } from '@/server/entity/setting';
-import { SettingListStyleEnum, SettingPublicAlbumEnum, SettingSyncDeleteEnum } from '@/server/enums/setting-enum';
-import { db } from '@/server/infra/db';
+import type Database from 'better-sqlite3'
+import type { AnyD1Database } from 'drizzle-orm/d1'
+import { SETTING_KEY } from '@/server/const/global'
+import { type Setting } from '@/server/entity/setting'
+import { SettingListStyleEnum, SettingPublicAlbumEnum, SettingSyncDeleteEnum } from '@/server/enums/setting-enum'
 
-// 这个模块负责数据库表结构初始化。
+// 这个模块负责 SQLite 和 D1 的建表与补列。
 
 // 系统设置默认值，仅用于建表种子数据。
 const settingDefaults: Setting = {
@@ -12,7 +13,7 @@ const settingDefaults: Setting = {
   clearLast: 7,
   publicAlbum: SettingPublicAlbumEnum.DISABLE,
   listStyle: SettingListStyleEnum.MASONRY,
-};
+}
 
 const createTableSqlList = [
   `CREATE TABLE IF NOT EXISTS user (
@@ -119,31 +120,60 @@ const createTableSqlList = [
   `INSERT OR IGNORE INTO setting (key, value)
         VALUES ('${SETTING_KEY}', '${JSON.stringify(settingDefaults)}')`,
 
+  `CREATE TABLE IF NOT EXISTS storage_tmp (
+        tmp_id TEXT PRIMARY KEY NOT NULL,
+        key TEXT NOT NULL,
+        type INTEGER NOT NULL,
+        user_id TEXT NOT NULL,
+        storage_id TEXT NOT NULL,
+        create_time TEXT NOT NULL
+    )`,
+  `CREATE INDEX IF NOT EXISTS idx_storage_tmp_create_time
+        ON storage_tmp (create_time)`,
+
   `CREATE TABLE IF NOT EXISTS cache (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL,
         expire_time INTEGER
     )`,
-];
+]
 
-// 执行全部建表语句，已存在的表会自动跳过。
-async function migrate(): Promise<void> {
-  const runBatch = db.transaction(() => {
-    for (const sql of createTableSqlList) {
-      db.exec(sql);
+const alterColumnSqlList = [
+  { table: 'user', column: 'sort', sql: 'ALTER TABLE user ADD COLUMN sort INTEGER NOT NULL DEFAULT 0' },
+  { table: 'photo', column: 'duration', sql: 'ALTER TABLE photo ADD COLUMN duration INTEGER' },
+]
+
+const migrate = {
+
+  // 在本地 SQLite 上执行建表和补列，已存在的表会自动跳过。
+  async sqlite(db: Database.Database): Promise<void> {
+    const runBatch = db.transaction(() => {
+      for (const sql of createTableSqlList) {
+        db.exec(sql)
+      }
+
+      for (const item of alterColumnSqlList) {
+        const columns = db.prepare(`PRAGMA table_info(${item.table})`).all() as { name: string }[]
+        if (!columns.some((column) => column.name === item.column)) {
+          db.exec(item.sql)
+        }
+      }
+    })
+
+    runBatch()
+  },
+
+  // 在 D1 上执行建表和补列，已存在的表会自动跳过。
+  async d1(db: AnyD1Database): Promise<void> {
+    await db.batch(createTableSqlList.map((sql) => db.prepare(sql)))
+
+    for (const item of alterColumnSqlList) {
+      const { results } = await db.prepare(`PRAGMA table_info(${item.table})`).all<{ name: string }>()
+      if (!results.some((row) => row.name === item.column)) {
+        await db.prepare(item.sql).run()
+      }
     }
-    // 为已有用户表补上新增排序字段；新建表已经包含该字段。
-    const userColumns = db.prepare('PRAGMA table_info(user)').all() as { name: string }[];
-    if (!userColumns.some((column) => column.name === 'sort')) {
-      db.exec('ALTER TABLE user ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
-    }
-    // 为已有照片表补上视频时长；新建表已经包含该字段。
-    const photoColumns = db.prepare('PRAGMA table_info(photo)').all() as { name: string }[];
-    if (!photoColumns.some((column) => column.name === 'duration')) {
-      db.exec('ALTER TABLE photo ADD COLUMN duration INTEGER');
-    }
-  });
-  runBatch();
+  },
 }
 
-export { migrate };
+export { migrate }

@@ -11,7 +11,7 @@ import { SettingPublicAlbumEnum } from '@/server/enums/setting-enum';
 
 // 这个模块代理页面路由，未登录时跳转登录页。
 
-const SYSTEM_PATHS = ['/users', '/settings', '/storage'];
+const SYSTEM_PATHS = ['/users', '/settings', '/storage', '/dashboard'];
 const PUBLIC_FILE_REG = /\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|otf)$/i;
 
 // 判断当前路径是否允许未登录访问。

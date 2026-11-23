@@ -1,14 +1,19 @@
-import { http } from "@/request/request";
+import { http, type RequestConfig } from "@/request/request";
 import { type Storage, type StorageInto } from "@/server/entity/storage";
-import { type StorageDeleteBo, type StorageSetTopBo, type StorageToggleStatusBo } from "@/server/entity/bo/storage";
+import { type StorageDeleteBo, type StorageGetUploadUrlBo, type StorageSetTopBo, type StorageToggleStatusBo } from "@/server/entity/bo/storage";
 import { type PageVo } from "@/server/entity/vo/common";
-import { type StorageSelectVo, type StorageVo } from "@/server/entity/vo/storage";
+import { type StorageSelectVo, type StorageUploadUrlVo, type StorageVo } from "@/server/entity/vo/storage";
 
 // 这个模块封装存储配置相关接口请求。
 
 // 查询全部存储配置列表。
 export function storageList() {
   return http.post<PageVo<StorageVo>>('/storage/list');
+}
+
+// 获取原图、高清图和缩略图的临时上传地址。
+export function storageGetUploadUrl(params: StorageGetUploadUrlBo, config?: RequestConfig) {
+  return http.post<StorageUploadUrlVo>('/storage/getUploadUrl', params, config);
 }
 
 // 查询正常存储配置选项。

@@ -85,7 +85,46 @@ async function post<T = unknown>(url: string, params: RequestParams = null, conf
   }
 }
 
+// 发送 GET 请求并返回接口 data。
+async function get<T = unknown>(url: string, config?: RequestConfig) {
+  const { showErrorToast = true, ...requestConfig } = config ?? {};
+
+  await sleep(MOCK_REQUEST_DELAY);
+
+  const options: RequestInit & { priority?: "high" | "low" } = {
+    method: 'GET',
+    credentials: 'include',
+    ...requestConfig,
+  };
+
+  try {
+    const res = await fetch(buildUrl(url), options);
+    const json = await res.json().catch(() => null) as ApiResponse<T> | null;
+
+    if (res.status === 401 || json?.code === 401) {
+      handleUnauthorized();
+    }
+
+    if (!res.ok || json?.code !== 200) {
+      const message = json?.message || `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`;
+      throw new Error(message);
+    }
+
+    return json.data as T;
+  } catch (error) {
+    const failure = error instanceof Error ? error : new Error('Request failed');
+    if (showErrorToast) {
+      toast.error(failure.message);
+    }
+    throw failure;
+  }
+}
+
 const http = {
+  // 发送 GET 请求。
+  get<T = unknown>(url: string, config?: RequestConfig) {
+    return get<T>(url, config);
+  },
   // 发送 POST 请求。
   post<T = unknown>(url: string, params: RequestParams = null, config?: RequestConfig) {
     return post<T>(url, params, config);

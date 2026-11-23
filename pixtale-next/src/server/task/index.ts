@@ -1,5 +1,6 @@
-import { clearExpiredCacheTask } from '@/server/task/cache-task';
-import { clearExpiredPhotoTask } from '@/server/task/photo-task';
+import { clearExpiredCacheTask, runClearExpiredCache } from '@/server/task/cache-task';
+import { clearExpiredPhotoTask, runClearExpiredPhoto } from '@/server/task/photo-task';
+import { clearExpiredStorageTmpTask, runClearExpiredStorageTmp } from '@/server/task/storage-task';
 
 // 这个模块启动服务端定时任务。
 
@@ -14,6 +15,14 @@ function startTasks() {
   globalForTask.__albumTasksStarted = true;
   clearExpiredPhotoTask();
   clearExpiredCacheTask();
+  clearExpiredStorageTmpTask();
 }
 
-export { startTasks };
+// Edge 每 10 分钟执行一次：清理过期回收站、过期缓存和直传临时文件。
+async function runScheduled(): Promise<void> {
+  await runClearExpiredPhoto();
+  await runClearExpiredCache();
+  await runClearExpiredStorageTmp();
+}
+
+export { runScheduled, startTasks };
