@@ -1,6 +1,7 @@
 import { clearExpiredCacheTask, runClearExpiredCache } from '@/server/task/cache-task';
 import { clearExpiredPhotoTask, runClearExpiredPhoto } from '@/server/task/photo-task';
 import { clearExpiredStorageTmpTask, runClearExpiredStorageTmp } from '@/server/task/storage-task';
+import { runRefreshCloudflareCache } from '@/server/task/worker-task';
 
 // 这个模块启动服务端定时任务。
 
@@ -18,11 +19,12 @@ function startTasks() {
   clearExpiredStorageTmpTask();
 }
 
-// Edge 每 10 分钟执行一次：清理过期回收站、过期缓存和直传临时文件。
+// Edge 每 10 分钟执行一次：清理过期回收站、过期缓存和直传临时文件，并刷新 Cloudflare 概况缓存。
 async function runScheduled(): Promise<void> {
-  await runClearExpiredPhoto();
+  await runRefreshCloudflareCache();
   await runClearExpiredCache();
   await runClearExpiredStorageTmp();
+  await runClearExpiredPhoto();
 }
 
 export { runScheduled, startTasks };

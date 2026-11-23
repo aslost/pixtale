@@ -1,4 +1,8 @@
-// 这个模块通过 Cloudflare API 读取 D1 占用和 Workers 分析数据。
+// 这个模块通过 Cloudflare API 读取 D1 占用和 Workers 分析数据。Edge 上结果写入 KV，有缓存则直接返回。
+
+import { CLOUDFLARE_D1_SIZE_CACHE_KEY, CLOUDFLARE_WORKER_METRICS_CACHE_KEY } from '@/server/const/cache';
+import { isEdgeRuntime } from '@/server/const/runtime';
+import { cache } from '@/server/infra/cache';
 
 const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 const FETCH_TIMEOUT_MS = 8000;
@@ -156,12 +160,12 @@ function toHourBucketIso(value: string | number, hourEnds: string[]): string {
   return hourEnds[index] ?? '';
 }
 
-// 读取 D1 数据库文件占用字节数。未配置或请求失败时返回 0。
-async function getD1DatabaseSize(): Promise<number> {
+// 向 Cloudflare 读取 D1 文件占用。未配置或请求失败时返回 null，避免把失败写成缓存。
+async function fetchD1DatabaseSize(): Promise<number | null> {
   const config = readCloudflareConfig();
 
   if (!config) {
-    return 0;
+    return null;
   }
 
   try {
@@ -174,29 +178,52 @@ async function getD1DatabaseSize(): Promise<number> {
 
     if (!response.ok || !body.success || !Number.isFinite(fileSize)) {
       console.error('Failed to read D1 database size:', body.errors?.[0]?.message ?? response.status);
-      return 0;
+      return null;
     }
 
     return Math.max(0, Math.round(fileSize ?? 0));
   } catch (error) {
     console.error('Failed to read D1 database size:', error);
-    return 0;
+    return null;
   }
 }
 
-// 按 15 分钟读取过去 24 小时的 Worker 数据，再按当前时刻对齐，汇总成每小时的 CPU 时间（P50，微秒）和调用次数。
-async function getWorkerMetrics(): Promise<WorkerMetrics> {
+// 读取 D1 占用。Edge 上 KV 有缓存则直接返回，没有则请求并写入 KV。
+async function getD1DatabaseSize(): Promise<number> {
+  if (isEdgeRuntime()) {
+    const cached = await cache.get<number>(CLOUDFLARE_D1_SIZE_CACHE_KEY);
+
+    if (cached != null) {
+      return cached;
+    }
+  }
+
+  const size = await fetchD1DatabaseSize();
+
+  if (size == null) {
+    return 0;
+  }
+
+  if (isEdgeRuntime()) {
+    await cache.set(CLOUDFLARE_D1_SIZE_CACHE_KEY, size);
+  }
+
+  return size;
+}
+
+// 按 15 分钟读取过去 24 小时的 Worker 数据，再按当前时刻对齐，汇总成每小时的 CPU 时间（P50，微秒）和调用次数。失败返回 null。
+async function fetchWorkerMetrics(): Promise<WorkerMetrics | null> {
   const config = readCloudflareConfig();
 
   if (!config) {
-    return emptyWorkerMetrics;
+    return null;
   }
 
   const end = new Date();
   const hours = buildHourBuckets(end);
 
   if (hours.length === 0) {
-    return emptyWorkerMetrics;
+    return null;
   }
 
   try {
@@ -217,7 +244,7 @@ async function getWorkerMetrics(): Promise<WorkerMetrics> {
 
     if (!response.ok || !rows) {
       console.error('Failed to query Workers analytics:', body.errors?.[0]?.message ?? response.status);
-      return emptyWorkerMetrics;
+      return null;
     }
 
     const byHour = new Map<string, { requests: number; cpuWeighted: number }>();
@@ -259,9 +286,52 @@ async function getWorkerMetrics(): Promise<WorkerMetrics> {
     };
   } catch (error) {
     console.error('Failed to query Workers analytics:', error);
-    return emptyWorkerMetrics;
+    return null;
   }
 }
 
-export { getD1DatabaseSize, getWorkerMetrics };
+// 读取 Worker 指标。Edge 上 KV 有缓存则直接返回，没有则请求并写入 KV。
+async function getWorkerMetrics(): Promise<WorkerMetrics> {
+  if (isEdgeRuntime()) {
+    const cached = await cache.get<WorkerMetrics>(CLOUDFLARE_WORKER_METRICS_CACHE_KEY);
+
+    if (cached) {
+      return cached;
+    }
+  }
+
+  const metrics = await fetchWorkerMetrics();
+
+  if (!metrics) {
+    return emptyWorkerMetrics;
+  }
+
+  if (isEdgeRuntime()) {
+    await cache.set(CLOUDFLARE_WORKER_METRICS_CACHE_KEY, metrics);
+  }
+
+  return metrics;
+}
+
+// 强制重新读取 D1 占用和 Worker 指标并覆盖 KV。请求失败时保留原缓存。
+async function refreshCloudflareCache(): Promise<void> {
+  if (!isEdgeRuntime()) {
+    return;
+  }
+
+  const [size, metrics] = await Promise.all([
+    fetchD1DatabaseSize(),
+    fetchWorkerMetrics(),
+  ]);
+
+  if (size != null) {
+    await cache.set(CLOUDFLARE_D1_SIZE_CACHE_KEY, size);
+  }
+
+  if (metrics) {
+    await cache.set(CLOUDFLARE_WORKER_METRICS_CACHE_KEY, metrics);
+  }
+}
+
+export { getD1DatabaseSize, getWorkerMetrics, refreshCloudflareCache };
 export type { WorkerMetrics };

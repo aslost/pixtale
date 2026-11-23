@@ -63,7 +63,7 @@ export default {
     return withIsolationHeaders(new Response(null, { status }))
   },
 
-  // 每 10 分钟清理过期回收站和过期缓存。
+  // 每 10 分钟清理过期数据，并刷新 Cloudflare 概况缓存。
   async scheduled(): Promise<void> {
     await runScheduled()
   },

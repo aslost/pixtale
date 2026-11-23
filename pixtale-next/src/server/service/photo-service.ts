@@ -466,7 +466,7 @@ const photoService = {
       thumbnailSize = images.thumbnailBuffer.length;
 
       const cacheMetadata = [['Cache-Control', 'private, max-age=604800']];
-      await storage.put([
+      const uploads = [
         {
           key,
           body: upload.body,
@@ -494,7 +494,12 @@ const photoService = {
             ['Content-Disposition', buildContentDisposition(name, '_thumb.webp')]
           ],
         },
-      ], storageId);
+      ];
+      await storage.put(uploads, storageId);
+      // 存储可能改写 key。Telegram 会把路径换成 file_id，入库时用改写后的值。
+      key = uploads[0].key;
+      preview = uploads[1].key;
+      thumbnail = uploads[2].key;
     }
 
     const now = new Date().toISOString();
