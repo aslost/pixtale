@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+// 这个模块用 Web Crypto 生成和校验密码哈希。
 
 const encoder = new TextEncoder();
 
@@ -28,17 +27,6 @@ export async function genHashPassword(password: string, salt: string): Promise<s
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return btoa(String.fromCharCode(...hashArray));
-}
-
-// 按文件路径流式计算 SHA-1 校验和。
-export async function fileChecksumFromPath(filePath: string) {
-  const hash = createHash('sha1');
-
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk);
-  }
-
-  return hash.digest('hex');
 }
 
 // 校验输入密码是否匹配保存的哈希。

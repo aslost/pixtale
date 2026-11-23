@@ -9,8 +9,11 @@
   "album.selectRequired": "请选择相册",
   "album.publicInvalid": "公开状态无效",
   "photo.selectRequired": "请选择照片",
+  "photo.uploadInvalid": "上传信息不正确",
+  "photo.derivedRequired": "请上传预览图和缩略图",
   "photo.fileNameRequired": "文件名不能为空",
   "photo.favoriteRequired": "请选择收藏状态",
+  "init.invalidSecret": "初始化密钥错误",
   "login.credentialsRequired": "用户名和密码不能为空",
   "login.invalidCredentials": "用户名或密码错误",
   "user.disabled": "用户已被禁用",
@@ -29,7 +32,10 @@
   "storage.configRequired": "请选择存储配置",
   "storage.notFound": "存储不存在",
   "storage.disabled": "存储已被禁用",
+  "storage.uploadUnsupported": "当前存储不支持直传",
   "s3.configIncomplete": "S3 配置不完整",
   "s3.bucketRequired": "S3 桶名称不能为空",
-  "s3.readFailed": "S3 文件读取失败"
+  "s3.readFailed": "S3 文件读取失败",
+  "kv.notBound": "未绑定 KV",
+  "kv.readFailed": "KV 文件读取失败"
 }

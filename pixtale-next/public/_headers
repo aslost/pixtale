@@ -1,0 +1,11 @@
+# 静态资源响应头。只对不进 Worker 的资源生效。
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  Cross-Origin-Resource-Policy: same-origin
+
+/assets/*
+  Cache-Control: public, max-age=604800
+
+/wasm/*
+  Cache-Control: public, max-age=604800

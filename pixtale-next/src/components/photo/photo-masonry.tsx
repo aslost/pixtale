@@ -260,17 +260,17 @@ const PhotoMasonry = memo(function PhotoMasonry({
     setSelectedPhotoIds([])
   }
 
-  // 从列表前面开始补选照片，最多选中 100 张。
+  // 从列表前面开始补选照片，最多选中 95 张。
   function selectFirstPhotos() {
     setSelectedPhotoIds((prev) => {
       const visibleIds = prev.filter((photoId) => photos.some((photo) => photo.photoId === photoId))
       const allPhotosSelected = photos.length > 0 && photos.every((photo) => visibleIds.includes(photo.photoId))
 
-      if (visibleIds.length >= 100 || allPhotosSelected) {
+      if (visibleIds.length >= 95 || allPhotosSelected) {
         return []
       }
 
-      const remainTotal = Math.max(0, 100 - visibleIds.length)
+      const remainTotal = Math.max(0, 95 - visibleIds.length)
 
       if (!remainTotal) {
         return visibleIds

@@ -6,14 +6,17 @@ import { cors } from 'hono/cors';
 import BizError from '../error/biz-error';
 import { security } from '../security/security';
 import { i18nMiddleware, t } from '@/server/i18n';
+import { isEdgeRuntime } from '@/server/const/runtime';
 import type { HonoEnv } from './type';
 
 // 这个模块创建 Hono 应用并注册通用中间件与错误处理。
 
 const app = new Hono<HonoEnv>().basePath('/api');
 
-// 按 Accept-Encoding 压缩 JSON 等文本响应，默认超过 1KB 才启用 gzip。
-app.use('*', compress());
+// Node 自托管才在应用层 gzip；Edge / Workers 由 Cloudflare 压缩，再压会乱码。
+if (!isEdgeRuntime()) {
+  app.use('*', compress());
+}
 app.use('*', cors());
 app.use('*', contextStorage());
 app.use('*', i18nMiddleware);

@@ -6,6 +6,7 @@ import {
   type DashboardSummaryVo,
 } from '@/server/entity/vo/dashboard';
 import { DASHBOARD_CPU_USAGE_CACHE_KEY, DASHBOARD_MEMORY_USAGE_CACHE_KEY } from '@/server/const/cache';
+import { isEdgeRuntime } from '@/server/const/runtime';
 import { cache } from '@/server/infra/cache';
 import { photoService } from '@/server/service/photo-service';
 import { storageService } from '@/server/service/storage-service';
@@ -16,6 +17,13 @@ import { systemInfo } from '@/server/lib/system';
 
 const SYSTEM_USAGE_INTERVAL = 3000;
 const SYSTEM_USAGE_MAX_SIZE = 30;
+
+const emptySystemUsage: DashboardSystemUsageVo = {
+  cpuUsage: [],
+  memoryUsage: [],
+  currentCpuUsage: 0,
+  currentMemoryUsed: 0,
+};
 
 const dashboardService = {
 
@@ -58,8 +66,12 @@ const dashboardService = {
     return { photoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed, userCount };
   },
 
-  // 立即采集系统资源，并在每轮完成后安排下一次采集。
+  // 立即采集系统资源，并在每轮完成后安排下一次采集。Edge 与 Vercel 没有可持续采样的主机。
   async startSystemUsageMonitor(): Promise<void> {
+    if (isEdgeRuntime() || process.env.VERCEL) {
+      return;
+    }
+
     const collectAndSchedule = async (): Promise<void> => {
       await this.saveSystemUsage();
 
@@ -107,6 +119,10 @@ const dashboardService = {
 
   // 查询当前缓存中的 CPU 和内存历史数据。
   async getSystemUsage(): Promise<DashboardSystemUsageVo> {
+    if (isEdgeRuntime()) {
+      return emptySystemUsage;
+    }
+
     const [cpuUsage, memoryUsage] = await Promise.all([
       cache.get<DashboardCpuUsageVo[]>(DASHBOARD_CPU_USAGE_CACHE_KEY),
       cache.get<DashboardMemoryUsageVo[]>(DASHBOARD_MEMORY_USAGE_CACHE_KEY),
@@ -141,8 +157,18 @@ const dashboardService = {
     };
   },
 
-  // 查询当前服务器 CPU、内存使用情况和系统信息。
+  // 查询当前服务器 CPU、内存使用情况和系统信息。Edge 无法读取宿主机。
   async getSystemInfo(): Promise<DashboardSystemInfoVo> {
+    if (isEdgeRuntime()) {
+      return {
+        ...emptySystemUsage,
+        cpuCount: 0,
+        memoryTotal: 0,
+        operatingSystem: '',
+        systemArchitecture: '',
+      };
+    }
+
     if (process.env.VERCEL) {
       const info = await systemInfo.getInfo();
 

@@ -1,11 +1,10 @@
-import { rm } from 'node:fs/promises';
 import { app } from '../hono/hono';
 import { Context } from "hono";
 import result from '@/server/model/result';
 import { photoService } from '@/server/service/photo-service';
-import { readPhotoUploadRequest } from '@/server/lib/photo-upload';
+import { readPhotoDirectAdd, readPhotoUploadRequest } from '@/server/lib/photo-upload';
 import { getUserId } from "@/server/security/context";
-import { type PhotoDeleteBo, type PhotoExistsBo, type PhotoFavoriteBo, type PhotoListBo, type PhotoRecycleBo, type PhotoRestoreBo, type PhotoTakenDateListBo } from '@/server/entity/bo/photo';
+import { type PhotoDeleteBo, type PhotoDirectAddBo, type PhotoExistsBo, type PhotoFavoriteBo, type PhotoListBo, type PhotoRecycleBo, type PhotoRestoreBo, type PhotoTakenDateListBo } from '@/server/entity/bo/photo';
 import { cache } from '@/server/infra/cache';
 
 // 这个模块注册照片相关接口。
@@ -31,27 +30,26 @@ app.post('/photo/takenDateList', async (c: Context) => {
   return c.json(result.ok(data));
 })
 
-// 上传照片或视频，后端生成 preview、thumbnail 和元信息。
+// 上传照片或视频。JSON 为对象已直传后的保存；multipart 仍由服务端存储文件。
 app.post('/photo/add', async (c: Context) => {
-  const upload = await readPhotoUploadRequest(c.req.raw);
+  const contentType = c.req.header('content-type') ?? '';
+  const upload = contentType.includes('application/json')
+    ? readPhotoDirectAdd(await c.req.json<PhotoDirectAddBo>())
+    : await readPhotoUploadRequest(c.req.raw);
 
+  if (!upload.lock) {
+    return c.json(result.fail('Upload lock is required', 400), 400);
+  }
+
+  // 为上传锁添加用户命名空间，避免影响其他用户和业务缓存。
+  const userId = getUserId();
+  const key = `photo:upload:${userId}:${upload.lock}`;
+  await cache.lock(key);
   try {
-    if (!upload.lock) {
-      return c.json(result.fail('Upload lock is required', 400), 400);
-    }
-
-    // 为上传锁添加用户命名空间，避免影响其他用户和业务缓存。
-    const userId = getUserId();
-    const key = `photo:upload:${userId}:${upload.lock}`;
-    await cache.lock(key);
-    try {
-      const data = await photoService.add(upload, userId);
-      return c.json(result.ok(data));
-    } finally {
-      await cache.unlock(key);
-    }
+    const data = await photoService.add(upload, userId);
+    return c.json(result.ok(data));
   } finally {
-    await rm(upload.directory, { recursive: true, force: true });
+    await cache.unlock(key);
   }
 })
 

@@ -19,7 +19,14 @@ const THEME_COOKIE_NAME = "theme"
 
 // 使用系统设置中的网站名称生成页面元数据。
 export async function generateMetadata(): Promise<Metadata> {
-  const { title } = await settingService.get()
+  let title = "Pixtale"
+
+  try {
+    const setting = await settingService.get()
+    title = setting.title
+  } catch {
+    // 库未初始化时使用默认标题。
+  }
 
   return {
     title,

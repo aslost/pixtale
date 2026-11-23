@@ -6,6 +6,7 @@ import { fileTab } from '@/server/entity/file';
 import { photoTab } from '@/server/entity/photo';
 import { settingTab } from '@/server/entity/setting';
 import { storageTab } from '@/server/entity/storage';
+import { storageTmpTab } from '@/server/entity/storage-tmp';
 import { userTab } from '@/server/entity/user';
 
 // 这个模块统一导出 Drizzle 数据库表结构。
@@ -19,6 +20,7 @@ const schema = {
   photoTab,
   settingTab,
   storageTab,
+  storageTmpTab,
   userTab
 };
 

@@ -12,4 +12,10 @@ interface StorageDeleteBo {
   storageId: string;
 }
 
-export type { StorageDeleteBo, StorageSetTopBo, StorageToggleStatusBo };
+interface StorageGetUploadUrlBo {
+  storageId: string;
+  name: string;
+  type?: string | null;
+}
+
+export type { StorageDeleteBo, StorageGetUploadUrlBo, StorageSetTopBo, StorageToggleStatusBo };

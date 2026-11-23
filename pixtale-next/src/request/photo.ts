@@ -1,5 +1,5 @@
 import { http, type RequestConfig } from "@/request/request";
-import { type PhotoDeleteBo, type PhotoExistsBo, type PhotoFavoriteBo, type PhotoListBo, type PhotoRecycleBo, type PhotoRestoreBo, type PhotoTakenDateListBo } from "@/server/entity/bo/photo";
+import { type PhotoDeleteBo, type PhotoDirectAddBo, type PhotoExistsBo, type PhotoFavoriteBo, type PhotoListBo, type PhotoRecycleBo, type PhotoRestoreBo, type PhotoTakenDateListBo } from "@/server/entity/bo/photo";
 import { type PageVo } from "@/server/entity/vo/common";
 import { type PhotoAddResultVo, type PhotoExistsVo, type PhotoTakenDateVo, type PhotoVo } from "@/server/entity/vo/photo";
 // 这个模块封装照片相关接口请求。
@@ -19,9 +19,14 @@ export function photoTakenDateList(params: PhotoTakenDateListBo) {
   return http.post<PhotoTakenDateVo[]>('/photo/takenDateList', params);
 }
 
-// 上传单张照片。
+// 上传单张照片。FormData 字段见 PhotoAddBo，另含 file/preview/thumbnail。
 export function photoAdd(params: FormData) {
   return http.post<PhotoAddResultVo>('/photo/add', params);
+}
+
+// 对象已直传完成后，只保存照片信息。
+export function photoAddDirect(params: PhotoDirectAddBo, config?: RequestConfig) {
+  return http.post<PhotoAddResultVo>('/photo/add', params, config);
 }
 
 // 上传前检查文件是否已经存在。

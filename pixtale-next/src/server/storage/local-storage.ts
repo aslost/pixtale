@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject } from '@/server/storage/storage-types';
+import { type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject, type StorageUploadUrl } from '@/server/storage/storage-types';
 import { registerStorageStrategy } from '@/server/storage/storage-registry';
 import { type Storage } from '@/server/entity/storage';
 import { StorageTypeEnum } from '@/server/enums/storage-enum';
@@ -60,6 +60,13 @@ class LocalStorageStrategy implements StorageStrategy {
       contentRange: range ? `bytes ${range.start}-${range.end}/${size}` : undefined,
       acceptRanges: true,
     };
+  }
+
+  // 本地存储暂不生成临时上传地址。
+  async getUploadUrl(files: StorageUploadObject[], storage: Storage): Promise<StorageUploadUrl[]> {
+    void files;
+    void storage;
+    return [];
   }
 
   // 从本地删除一个或多个文件。

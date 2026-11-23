@@ -9,8 +9,11 @@
   "album.selectRequired": "Select at least one album.",
   "album.publicInvalid": "Invalid album visibility.",
   "photo.selectRequired": "Select at least one photo.",
+  "photo.uploadInvalid": "The upload information is invalid.",
+  "photo.derivedRequired": "Preview and thumbnail are required.",
   "photo.fileNameRequired": "File name is required.",
   "photo.favoriteRequired": "Select a favorite status.",
+  "init.invalidSecret": "Invalid initialization secret.",
   "login.credentialsRequired": "Username and password are required.",
   "login.invalidCredentials": "Incorrect username or password.",
   "user.disabled": "This user has been disabled.",
@@ -29,7 +32,10 @@
   "storage.configRequired": "Select a storage configuration.",
   "storage.notFound": "Storage location not found.",
   "storage.disabled": "This storage location has been disabled.",
+  "storage.uploadUnsupported": "Direct upload is not supported for this storage.",
   "s3.configIncomplete": "The S3 configuration is incomplete.",
   "s3.bucketRequired": "S3 bucket name is required.",
-  "s3.readFailed": "Failed to read the file from S3."
+  "s3.readFailed": "Failed to read the file from S3.",
+  "kv.notBound": "KV is not bound.",
+  "kv.readFailed": "Failed to read the file from KV."
 }

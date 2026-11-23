@@ -1,12 +1,19 @@
 import { app } from '../hono/hono';
 import { Context } from 'hono';
 import { type Storage, type StorageInto } from '@/server/entity/storage';
-import { type StorageDeleteBo, type StorageSetTopBo, type StorageToggleStatusBo } from '@/server/entity/bo/storage';
+import { type StorageDeleteBo, type StorageGetUploadUrlBo, type StorageSetTopBo, type StorageToggleStatusBo } from '@/server/entity/bo/storage';
 import result from '@/server/model/result';
 import { getUserId } from '@/server/security/context';
 import { storageService } from '@/server/service/storage-service';
 
 // 这个模块注册存储配置相关接口。
+
+// 生成当前用户在指定存储上的临时上传地址。
+app.post('/storage/getUploadUrl', async (c: Context) => {
+  const body = await c.req.json<StorageGetUploadUrlBo>();
+  const data = await storageService.getUploadUrl(body, getUserId());
+  return c.json(result.ok(data));
+});
 
 // 查询全部正常存储配置选项。
 app.post('/storage/select', async (c: Context) => {

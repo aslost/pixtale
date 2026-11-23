@@ -33,6 +33,7 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env
 .env.local
+.dev.vars
 
 # typescript
 *.tsbuildinfo
@@ -49,4 +50,7 @@ gen-demo.js
 .vercel
 /standalone
 package-lock.json
-standalone.zip
+ffmpeg.exe
+/dist/
+.vinext/
+.cloudflare/
