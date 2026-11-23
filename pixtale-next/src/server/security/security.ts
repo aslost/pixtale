@@ -39,6 +39,7 @@ const DEMO_READ_PATHS = [
   '/album/trash',
   '/storage/select',
   '/dashboard/systemUsage',
+  '/setting/runtime',
 ];
 
 // 判断当前路径是否命中指定接口或其子路径。
@@ -48,6 +49,10 @@ function isPathMatched(path: string, target: string) {
 
 // 判断当前接口是否属于系统管理接口。
 function isSystemPath(path: string) {
+  if (path === '/setting/runtime') {
+    return false;
+  }
+
   return SYSTEM_PATHS.some((target) => isPathMatched(path, target));
 }
 

@@ -2,8 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { TaskStatusEnum } from "../enum/task";
 import { LogStatusEnum } from "../enum/log";
 import { SyncTaskStatusEnum } from "../enum/settings";
+import { StorageTypeEnum } from "../enum/storage";
 import { add as addPhoto } from "../request/photo";
 import { check, getConfig, type SyncConfig, type SyncFile } from "../request/sync";
+import { getRuntime, type ServerRuntime } from "../request/setting";
+import { getMediaType } from "../lib/media";
+import { createUploadDerived } from "../lib/upload-derived";
+import { uploadPhotoDirect } from "../lib/upload-direct";
 import { useTaskStore } from "../store/task";
 import { taskService } from "./task";
 import { fileService, type DirectoryFile } from "./file";
@@ -28,17 +33,6 @@ type UploadFile = {
 const syncRequestRetryCount = 2;
 const maxUploadConcurrency = 20;
 const uploadConcurrencyPollInterval = 2000;
-const imageMimeTypes: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  jfif: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  gif: "image/gif",
-  avif: "image/avif",
-  tif: "image/tiff",
-  tiff: "image/tiff",
-};
 let syncController: AbortController | null = null;
 let syncPromise: Promise<void> | null = null;
 
@@ -113,12 +107,6 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** 根据文件扩展名取得上传时使用的 MIME 类型。 */
-function getImageMimeType(name: string): string {
-  const extension = name.split(".").pop()?.toLowerCase() ?? "";
-  return imageMimeTypes[extension] ?? "application/octet-stream";
-}
-
 /** 请求失败时最多额外重试两次，主动停止时不重试。 */
 async function retryRequest<T>(
   action: () => Promise<T>,
@@ -164,28 +152,70 @@ async function runLoggedEvent<T>(
   }
 }
 
-/** 读取本地文件并构造照片上传表单。 */
+/** 读取原图，计算 SHA-1，并生成预览图、缩略图、ThumbHash 和 EXIF。 */
+async function prepareEdgePhoto(path: string, file: DirectoryFile) {
+  const [sha1, content] = await Promise.all([
+    invoke<string>("sha1_file", { path, name: file.name }),
+    invoke<ArrayBuffer>("read_file", { path, name: file.name }),
+  ]);
+  const photo = new File([content], file.name, {
+    lastModified: file.modifiedAt,
+    type: getMediaType({ name: file.name, type: "" }),
+  });
+  const derived = await createUploadDerived(photo);
+  return { ...derived, sha1, photo };
+}
+
+/** 读取本地文件并构造照片上传表单。Edge 附带本地生成的派生图。 */
 async function createPhotoForm(
   path: string,
   file: DirectoryFile,
   storageId: string,
   albumId: string,
+  runtime: ServerRuntime,
 ): Promise<FormData> {
+  const form = new FormData();
+  form.append("lock", `${Date.now()}-${Math.random()}`);
+  form.append("albumId", albumId);
+  form.append("storageId", storageId);
+
+  if (runtime === "edge") {
+    const prepared = await prepareEdgePhoto(path, file);
+    form.append("file", prepared.photo);
+    form.append("lastModified", String(prepared.photo.lastModified));
+    form.append("sha1", prepared.sha1);
+    form.append("preview", prepared.preview, "preview.jpg");
+    form.append("thumbnail", prepared.thumbnail, "thumbnail.webp");
+    form.append("hash1", prepared.hash1);
+    form.append("width", String(prepared.width));
+    form.append("height", String(prepared.height));
+    if (prepared.exif) {
+      form.append("exif", prepared.exif);
+    }
+    return form;
+  }
+
   const content = await invoke<ArrayBuffer>("read_file", {
     path,
     name: file.name,
   });
   const photo = new File([content], file.name, {
     lastModified: file.modifiedAt,
-    type: getImageMimeType(file.name),
+    type: getMediaType({ name: file.name, type: "" }),
   });
-  const form = new FormData();
-  form.append("lock", `${Date.now()}-${Math.random()}`);
   form.append("file", photo);
-  form.append("albumId", albumId);
-  form.append("storageId", storageId);
   form.append("lastModified", String(photo.lastModified));
   return form;
+}
+
+/** 判断任务存储是否为 S3。Edge 下与网页端一样走直传。 */
+async function isS3Storage(storageId: string): Promise<boolean> {
+  const storages = await storageService.list();
+  return storages.some(
+    (storage) =>
+      storage.storageId === storageId &&
+      storage.type === StorageTypeEnum.OBJECT_STORAGE,
+  );
 }
 
 /** 上传文件失败时复用通用重试逻辑。 */
@@ -202,11 +232,13 @@ async function uploadFiles(
   taskName: string,
   files: UploadFile[],
   config: SyncConfigIds,
+  runtime: ServerRuntime,
   signal: AbortSignal,
 ): Promise<void> {
   const refresh = useTaskStore.getState().refresh;
   let activeUploads = 0;
   let nextIndex = 0;
+  const directUpload = runtime === "edge" && await isS3Storage(config.storageId);
 
   /** 等待下一次并发设置检查。 */
   function waitForConcurrencyUpdate(): Promise<void> {
@@ -222,13 +254,28 @@ async function uploadFiles(
       if (!albumId) {
         throw new Error(`未找到相册配置：${item.albumName}`);
       }
-      const form = await createPhotoForm(
-        item.path,
-        item.file,
-        config.storageId,
-        albumId,
-      );
-      await uploadPhoto(form, signal);
+      if (directUpload) {
+        const prepared = await prepareEdgePhoto(item.path, item.file);
+        await retryRequest(
+          () =>
+            uploadPhotoDirect({
+              prepared,
+              storageId: config.storageId,
+              albumId,
+              signal,
+            }),
+          signal,
+        );
+      } else {
+        const form = await createPhotoForm(
+          item.path,
+          item.file,
+          config.storageId,
+          albumId,
+          runtime,
+        );
+        await uploadPhoto(form, signal);
+      }
       await taskService.increaseProgress(taskId, item.file.size);
       await refresh();
       await logService.add(
@@ -288,7 +335,10 @@ async function uploadFiles(
 }
 
 /** 按顺序检查全部目录，并发上传远端不存在的照片。 */
-async function runDirectories(signal: AbortSignal): Promise<void> {
+async function runDirectories(
+  signal: AbortSignal,
+  runtime: ServerRuntime,
+): Promise<void> {
   const user = await userService.get();
   const directories = await taskService.list(user?.userId ?? "");
   const refresh = useTaskStore.getState().refresh;
@@ -305,7 +355,6 @@ async function runDirectories(signal: AbortSignal): Promise<void> {
       const scannedDirectories = await fileService.scan(
         directory.path,
         directory.name,
-        directory.taskType,
         directory.storageId,
       ).catch(
         /** 目录读取失败时清零总量和完成进度并记录日志，随后跳过当前任务。 */
@@ -331,44 +380,19 @@ async function runDirectories(signal: AbortSignal): Promise<void> {
       );
 
       const files = scannedDirectories.flatMap((item) => item.files);
-      const missingFiles = await runLoggedEvent(
-        directory.name,
-        "检查文件差异",
-        directory.path,
-        () =>
-          retryRequest(() =>
-            check(
-              files.map(({ name, size }) => ({ name, size })),
-              { showError: false, signal },
-            ),
-            signal,
-          ),
-      );
-      const itemSize = getTotalSize(files);
-      const missingSize = getTotalSize(missingFiles);
-      const completedCount = Math.max(0, files.length - missingFiles.length);
-      const completedSize = Math.max(0, itemSize - missingSize);
+      const albumNames = scannedDirectories
+        .filter((item) => item.files.length > 0)
+        .map((item) => item.name);
 
-      await taskService.updateProgress(
-        directory.id,
-        files.length,
-        itemSize,
-        completedCount,
-        completedSize,
-      );
-      await refresh();
-
-      // 文件全部同步后无需读取配置，直接完成当前任务。
-      if (missingFiles.length === 0) {
+      if (albumNames.length === 0) {
+        await taskService.updateProgress(directory.id, 0, 0, 0, 0);
+        await refresh();
         if (!signal.aborted) {
           await taskService.updateLastSyncAt(directory.id);
         }
         continue;
       }
 
-      const albumNames = scannedDirectories
-        .filter((item) => item.files.length > 0)
-        .map((item) => item.name);
       const remoteConfig = await runLoggedEvent(
         directory.name,
         "读取系统配置",
@@ -384,7 +408,7 @@ async function runDirectories(signal: AbortSignal): Promise<void> {
         false,
       );
 
-      if (!remoteConfig.storageExists) {
+      if (remoteConfig.storageExists === false) {
         await logService.add(
           directory.name,
           "读取储存",
@@ -416,6 +440,57 @@ async function runDirectories(signal: AbortSignal): Promise<void> {
         async () => getConfigIds(remoteConfig, albumNames, directory.storageId),
         false,
       );
+      const missingFiles: SyncFile[] = [];
+
+      for (const item of scannedDirectories) {
+        if (item.files.length === 0) {
+          continue;
+        }
+
+        const albumId = config.albumIds.get(item.name);
+        if (!albumId) {
+          throw new Error(`未找到相册配置：${item.name}`);
+        }
+
+        const missing = await runLoggedEvent(
+          directory.name,
+          "检查文件差异",
+          item.path,
+          () =>
+            retryRequest(() =>
+              check(
+                {
+                  albumId,
+                  files: item.files.map(({ name, size }) => ({ name, size })),
+                },
+                { showError: false, signal },
+              ),
+              signal,
+            ),
+        );
+        missingFiles.push(...missing);
+      }
+
+      const itemSize = getTotalSize(files);
+      const missingSize = getTotalSize(missingFiles);
+      const completedCount = Math.max(0, files.length - missingFiles.length);
+      const completedSize = Math.max(0, itemSize - missingSize);
+
+      await taskService.updateProgress(
+        directory.id,
+        files.length,
+        itemSize,
+        completedCount,
+        completedSize,
+      );
+      await refresh();
+
+      if (missingFiles.length === 0) {
+        if (!signal.aborted) {
+          await taskService.updateLastSyncAt(directory.id);
+        }
+        continue;
+      }
 
       // 用接口返回的缺失文件数量逐项匹配扫描结果，保留其目录和目标相册。
       const missingCounts = new Map<string, number>();
@@ -439,6 +514,7 @@ async function runDirectories(signal: AbortSignal): Promise<void> {
         directory.name,
         uploadQueue,
         config,
+        runtime,
         signal,
       );
       if (!signal.aborted) {
@@ -455,6 +531,28 @@ async function runDirectories(signal: AbortSignal): Promise<void> {
   }
 }
 
+/** 读取服务端运行时。连续 3 次失败时写入同步日志。 */
+async function readRuntime(signal: AbortSignal): Promise<ServerRuntime> {
+  try {
+    return await retryRequest(
+      () => getRuntime({ showError: false, signal }),
+      signal,
+    );
+  } catch (error) {
+    if (!signal.aborted) {
+      const user = await userService.get();
+      await logService.add(
+        "",
+        "读取运行时",
+        user?.endpoint ?? "",
+        LogStatusEnum.FAILURE,
+        getErrorMessage(error),
+      );
+    }
+    throw error;
+  }
+}
+
 /** 执行一次完整同步，并按定时设置决定结束后的开关状态。 */
 async function runSync(signal: AbortSignal): Promise<void> {
   const refresh = useTaskStore.getState().refresh;
@@ -463,7 +561,8 @@ async function runSync(signal: AbortSignal): Promise<void> {
   try {
     await taskService.updateAllTaskStatus(TaskStatusEnum.WAITING);
     await refresh();
-    await runDirectories(signal);
+    const runtime = await readRuntime(signal);
+    await runDirectories(signal, runtime);
     if (!signal.aborted) {
       await settingsService.updateLastSyncAt();
       const latestSettings = await settingsService.get();

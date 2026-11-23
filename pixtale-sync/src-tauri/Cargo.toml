@@ -29,3 +29,4 @@ tauri-plugin-single-instance = "2"
 image = { version = "0.25.10", default-features = false }
 sqlx = { version = "0.8.0", default-features = false, features = ["sqlite", "runtime-tokio-rustls"] }
 anyhow = "1"
+sha1 = "0.10"

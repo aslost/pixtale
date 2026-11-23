@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
-import { TaskTypeEnum, type TaskType } from "../enum/task";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -21,12 +20,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
+import { fileService } from "../service/file";
 import { taskService } from "../service/task";
 import { storageService, type Storage } from "../service/storage";
 import { userService } from "../service/user";
 import { useTaskStore } from "../store/task";
 
-// 添加任务弹窗：选择同步路径、存储和任务类型。
+// 添加任务弹窗：选择同步路径和存储。子目录会把第一层文件夹批量加为任务。
+
+const AddMode = {
+  MAIN: "main",
+  SUBDIRECTORY: "subdirectory",
+} as const;
 
 type Props = {
   open: boolean;
@@ -38,7 +43,7 @@ export default function AddTaskModal({ open, onClose }: Props) {
   const [path, setPath] = useState("");
   const [storageId, setStorageId] = useState("");
   const [storages, setStorages] = useState<Storage[]>([]);
-  const [taskType, setTaskType] = useState("1");
+  const [addMode, setAddMode] = useState<string>(AddMode.MAIN);
   const refresh = useTaskStore((state) => state.refresh);
 
   useEffect(() => {
@@ -49,7 +54,7 @@ export default function AddTaskModal({ open, onClose }: Props) {
     let cancelled = false;
     setPath("");
     setStorageId("");
-    setTaskType(String(TaskTypeEnum.MAIN));
+    setAddMode(AddMode.MAIN);
 
     /** 先展示本地缓存，再使用服务端数据刷新存储选项。 */
     async function loadStorages() {
@@ -100,18 +105,52 @@ export default function AddTaskModal({ open, onClose }: Props) {
 
     const user = await userService.get();
     const userId = user?.userId ?? "";
+
+    if (addMode === AddMode.SUBDIRECTORY) {
+      let directories;
+      try {
+        directories = await fileService.listSubdirectories(nextPath);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+        return;
+      }
+
+      if (directories.length === 0) {
+        toast.error("该目录下没有子目录");
+        return;
+      }
+
+      const pending: string[] = [];
+      for (const directory of directories) {
+        if (!(await taskService.exists(directory.path, userId))) {
+          pending.push(directory.path);
+        }
+      }
+
+      if (pending.length === 0) {
+        toast.error("子目录都已被其他任务使用");
+        return;
+      }
+
+      const skipped = directories.length - pending.length;
+      onClose();
+      for (const directoryPath of pending) {
+        await taskService.add(directoryPath, storage.storageId, userId);
+      }
+      if (skipped > 0) {
+        toast(`已跳过 ${skipped} 个已存在的子目录`);
+      }
+      await refresh();
+      return;
+    }
+
     if (await taskService.exists(nextPath, userId)) {
       toast.error("路径已被其他任务使用");
       return;
     }
 
     onClose();
-    await taskService.add(
-      nextPath,
-      storage.storageId,
-      userId,
-      Number(taskType) as TaskType,
-    );
+    await taskService.add(nextPath, storage.storageId, userId);
     await refresh();
   }
 
@@ -149,15 +188,15 @@ export default function AddTaskModal({ open, onClose }: Props) {
           </Select>
           <RadioGroup
             className="flex gap-5"
-            value={taskType}
-            onValueChange={setTaskType}
+            value={addMode}
+            onValueChange={setAddMode}
           >
             <Label className="flex cursor-pointer items-center gap-2">
-            <RadioGroupItem value={String(TaskTypeEnum.MAIN)} />
+              <RadioGroupItem value={AddMode.MAIN} />
               主目录
             </Label>
             <Label className="flex cursor-pointer items-center gap-2">
-            <RadioGroupItem value={String(TaskTypeEnum.SUBDIRECTORY)} />
+              <RadioGroupItem value={AddMode.SUBDIRECTORY} />
               子目录
             </Label>
           </RadioGroup>

@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS task (
     user_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL DEFAULT '',
     path TEXT NOT NULL,
-    task_type INTEGER NOT NULL DEFAULT 1 CHECK (task_type IN (1, 2)),
     storage_id TEXT NOT NULL DEFAULT '',
     item_count INTEGER NOT NULL DEFAULT 0,
     item_size INTEGER NOT NULL DEFAULT 0,

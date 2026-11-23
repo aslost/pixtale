@@ -3,7 +3,7 @@ import { RiFolderFill } from "@remixicon/react";
 import { invoke } from "@tauri-apps/api/core";
 import { MoreHorizontal, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { TaskStatusEnum, TaskTypeEnum } from "../enum/task";
+import { TaskStatusEnum } from "../enum/task";
 import { Button } from "../components/ui/button";
 import {
   Card,
@@ -176,7 +176,7 @@ export default function Tasks({ syncEnabled }: Props) {
           <CardContent className="py-4">
             <div className="grid grid-cols-[minmax(0,8fr)_minmax(0,4fr)_minmax(0,2fr)] gap-x-10 gap-y-2">
               <div className="font-medium">
-                本地路径（{item.taskType === TaskTypeEnum.SUBDIRECTORY ? "子目录" : "主目录"}）
+                本地路径
               </div>
               <div className="font-medium">存储空间</div>
               <div className="font-medium">上次同步</div>

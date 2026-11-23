@@ -9,6 +9,27 @@ export type PhotoAddResult = {
   photo: unknown | null;
 };
 
+export type PhotoDirectAdd = {
+  lock: string;
+  storageId: string;
+  albumId: string;
+  lastModified: number;
+  exif: string | null;
+  hash1: string;
+  sha1: string;
+  width: number;
+  height: number;
+  name: string;
+  type: string;
+  size: number;
+  photoId: string;
+  key: string;
+  preview: string;
+  thumbnail: string;
+  previewSize: number;
+  thumbnailSize: number;
+};
+
 /** 上传一张照片，并允许同步任务取消请求。 */
 export function add(
   form: FormData,
@@ -16,6 +37,18 @@ export function add(
 ): Promise<PhotoAddResult> {
   return post<PhotoAddResult>("/api/photo/add", form, {
     headers: { "Content-Type": undefined },
+    signal,
+    timeout: uploadTimeout,
+    showError: false,
+  });
+}
+
+/** 对象已经直传完成后，只保存照片信息。 */
+export function addDirect(
+  body: PhotoDirectAdd,
+  signal?: AbortSignal,
+): Promise<PhotoAddResult> {
+  return post<PhotoAddResult>("/api/photo/add", body, {
     signal,
     timeout: uploadTimeout,
     showError: false,

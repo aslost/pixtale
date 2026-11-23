@@ -1,9 +1,4 @@
-import {
-  TaskStatusEnum,
-  TaskTypeEnum,
-  type TaskStatus,
-  type TaskType,
-} from "../enum/task";
+import { TaskStatusEnum, type TaskStatus } from "../enum/task";
 import { getDb } from "../lib/db";
 import { useTaskStore } from "../store/task";
 import { fileService } from "./file";
@@ -15,7 +10,6 @@ export type Task = {
   userId: string;
   name: string;
   path: string;
-  taskType: TaskType;
   storageId: string;
   storageName: string;
   itemCount: number;
@@ -40,7 +34,6 @@ const taskService = {
       return await db.select<Task[]>(
         `SELECT task.id, task.user_id AS userId,
               task.name, task.path,
-              task.task_type AS taskType,
               task.storage_id AS storageId,
               COALESCE(storage.name, '') AS storageName,
               task.item_count AS itemCount,
@@ -85,16 +78,15 @@ const taskService = {
     path: string,
     storageId: string,
     userId: string,
-    taskType: TaskType = TaskTypeEnum.MAIN,
   ): Promise<void> {
     const db = await getDb();
     const taskName = getTaskName(path);
     const result = await db.execute(
       `INSERT INTO task (
-       user_id, name, path, task_type, storage_id, item_count, item_size,
+       user_id, name, path, storage_id, item_count, item_size,
        completed_count, completed_size
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0)`,
-      [userId, taskName, path, taskType, storageId, 0, 0],
+     ) VALUES ($1, $2, $3, $4, $5, $6, 0, 0)`,
+      [userId, taskName, path, storageId, 0, 0],
     );
 
     if (result.lastInsertId !== undefined) {
@@ -102,7 +94,7 @@ const taskService = {
       void useTaskStore.getState().refresh();
 
       // 后台扫描新任务，完成后回写文件数量和总大小。
-      void fileService.scan(path, taskName, taskType, storageId)
+      void fileService.scan(path, taskName, storageId)
         .then(async (directories) => {
           const files = directories.flatMap((directory) => directory.files);
           const itemSize = files.reduce((total, file) => total + file.size, 0);

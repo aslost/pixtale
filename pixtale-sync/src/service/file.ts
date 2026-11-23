@@ -1,9 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { TaskTypeEnum, type TaskType } from "../enum/task";
 import { StorageTypeEnum } from "../enum/storage";
 import { storageService } from "./storage";
 
-// 文件扫描业务：按任务类型读取主路径或第一层子目录中的图片。
+// 文件扫描业务：读取任务目录当前层的图片和视频，或列出第一层子目录。
 
 const telegramMaxFileSize = 19_900_000;
 
@@ -21,17 +20,21 @@ export type ScannedDirectory = {
   files: DirectoryFile[];
 };
 
-type Subdirectory = {
+export type Subdirectory = {
   name: string;
   path: string;
 };
 
 const fileService = {
-  /** 按任务类型扫描主目录或其第一层子目录。 */
+  /** 读取目录下的第一层子目录。 */
+  async listSubdirectories(path: string): Promise<Subdirectory[]> {
+    return invoke<Subdirectory[]>("read_subdirectories", { path });
+  },
+
+  /** 扫描任务目录当前层的图片和视频。 */
   async scan(
     path: string,
     name: string,
-    taskType: TaskType,
     storageId: string,
   ): Promise<ScannedDirectory[]> {
     const storages = await storageService.list();
@@ -41,19 +44,7 @@ const fileService = {
         ? telegramMaxFileSize
         : undefined;
 
-    if (taskType !== TaskTypeEnum.SUBDIRECTORY) {
-      return [{ name, path, files: await readFiles(path, maxFileSize) }];
-    }
-
-    const directories = await invoke<Subdirectory[]>("read_subdirectories", {
-      path,
-    });
-    return Promise.all(
-      directories.map(async (directory) => ({
-        ...directory,
-        files: await readFiles(directory.path, maxFileSize),
-      })),
-    );
+    return [{ name, path, files: await readFiles(path, maxFileSize) }];
   },
 };
 

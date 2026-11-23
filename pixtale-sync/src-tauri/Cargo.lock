@@ -2840,6 +2840,7 @@ dependencies = [
  "image",
  "serde",
  "serde_json",
+ "sha1",
  "sqlx",
  "tauri",
  "tauri-build",

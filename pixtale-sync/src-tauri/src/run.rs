@@ -73,6 +73,7 @@ pub fn run() {
             file::read_subdirectories,
             file::read_directory_files,
             file::read_file,
+            file::sha1_file,
             file::open_directory,
             file::open_data_directory
         ])

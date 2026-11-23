@@ -1,11 +1,18 @@
 use serde::Serialize;
+use sha1::{Digest, Sha1};
 use std::{fs, io::Read, path::Path, time::UNIX_EPOCH};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
 // 同步目录扫描命令，只读取指定目录的当前层文件。
 
-const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "gif", "avif", "jfif"];
+const IMAGE_EXTENSIONS: &[&str] = &[
+    "jpg", "jpeg", "png", "webp", "gif", "avif", "jfif", "heic", "heif", "hif",
+];
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mov", "webm", "mkv", "avi", "mpg", "mpeg", "3gp", "mts", "m2ts",
+];
+const HEIC_EXTENSIONS: &[&str] = &["heic", "heif", "hif"];
 
 #[derive(Serialize)]
 pub struct FileMetadata {
@@ -37,10 +44,39 @@ fn has_valid_image_header(path: &Path) -> Result<bool, String> {
     Ok(image::guess_format(header).is_ok())
 }
 
-/// 读取指定目录下的第一层子目录。
-#[tauri::command]
-pub fn read_subdirectories(path: String) -> Result<Vec<DirectoryMetadata>, String> {
-    let entries = fs::read_dir(&path).map_err(|error| format!("无法读取目录 {path}: {error}"))?;
+/// 按 ftyp 品牌判断 HEIC/HEIF，避免把其他容器当成 HEIC。
+fn is_heic_file(path: &Path) -> Result<bool, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|error| format!("无法打开文件 {}: {error}", path.display()))?;
+    let mut buffer = [0_u8; 12];
+    let length = file
+        .read(&mut buffer)
+        .map_err(|error| format!("无法读取文件头 {}: {error}", path.display()))?;
+    if length < 12 || &buffer[4..8] != b"ftyp" {
+        return Ok(false);
+    }
+
+    Ok(matches!(
+        &buffer[8..12],
+        b"heic" | b"heix" | b"hevc" | b"hevx" | b"heim" | b"heis" | b"heif" | b"mif1" | b"msf1"
+    ))
+}
+
+/// 把摘要格式化成小写十六进制。
+fn encode_hex(bytes: impl AsRef<[u8]>) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let bytes = bytes.as_ref();
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0xf) as usize] as char);
+    }
+    encoded
+}
+
+/// 读取指定目录下的第一层子目录，并按名称排序。
+pub fn list_child_directories(path: &str) -> Result<Vec<(String, String)>, String> {
+    let entries = fs::read_dir(path).map_err(|error| format!("无法读取目录 {path}: {error}"))?;
     let mut directories = Vec::new();
 
     for entry in entries {
@@ -53,13 +89,25 @@ pub fn read_subdirectories(path: String) -> Result<Vec<DirectoryMetadata>, Strin
             continue;
         }
 
-        directories.push(DirectoryMetadata {
-            name: entry.file_name().to_string_lossy().into_owned(),
-            path: entry.path().to_string_lossy().into_owned(),
-        });
+        directories.push((
+            entry.file_name().to_string_lossy().into_owned(),
+            entry.path().to_string_lossy().into_owned(),
+        ));
     }
 
+    directories.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(directories)
+}
+
+/// 读取指定目录下的第一层子目录。
+#[tauri::command]
+pub fn read_subdirectories(path: String) -> Result<Vec<DirectoryMetadata>, String> {
+    list_child_directories(&path).map(|directories| {
+        directories
+            .into_iter()
+            .map(|(name, path)| DirectoryMetadata { name, path })
+            .collect()
+    })
 }
 
 /// 读取当前目录中的全部文件元数据。
@@ -88,11 +136,20 @@ pub fn read_directory_files(path: String) -> Result<Vec<FileMetadata>, String> {
             .unwrap_or_default()
             .to_lowercase();
 
-        if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+        if !IMAGE_EXTENSIONS.contains(&extension.as_str())
+            && !VIDEO_EXTENSIONS.contains(&extension.as_str())
+        {
             continue;
         }
 
-        if !has_valid_image_header(&entry.path())? {
+        let accepted = if VIDEO_EXTENSIONS.contains(&extension.as_str()) {
+            true
+        } else if HEIC_EXTENSIONS.contains(&extension.as_str()) {
+            is_heic_file(&entry.path())?
+        } else {
+            has_valid_image_header(&entry.path())?
+        };
+        if !accepted {
             continue;
         }
 
@@ -115,21 +172,17 @@ pub fn read_directory_files(path: String) -> Result<Vec<FileMetadata>, String> {
     Ok(files)
 }
 
-/// 读取当前目录中的指定普通文件并返回原始字节。
-#[tauri::command]
-pub fn read_file(path: String, name: String) -> Result<tauri::ipc::Response, String> {
-    let root = Path::new(&path);
-    let file_path = root.join(&name);
-
-    // 文件名必须是单个路径段，避免通过相对路径读取目录外文件。
-    if Path::new(&name)
+/// 校验文件名后拼出目录内的普通文件路径。
+fn resolve_file_path(path: &str, name: &str) -> Result<std::path::PathBuf, String> {
+    if Path::new(name)
         .file_name()
         .and_then(|value| value.to_str())
-        != Some(name.as_str())
+        != Some(name)
     {
         return Err("文件名无效".to_string());
     }
 
+    let file_path = Path::new(path).join(name);
     let metadata = file_path
         .metadata()
         .map_err(|error| format!("无法读取文件元数据 {}: {error}", file_path.display()))?;
@@ -137,6 +190,22 @@ pub fn read_file(path: String, name: String) -> Result<tauri::ipc::Response, Str
         return Err(format!("不是普通文件: {}", file_path.display()));
     }
 
+    Ok(file_path)
+}
+
+/// 计算原图 SHA-1，供 Edge 上传作为校验和。
+#[tauri::command]
+pub fn sha1_file(path: String, name: String) -> Result<String, String> {
+    let file_path = resolve_file_path(&path, &name)?;
+    let bytes = fs::read(&file_path)
+        .map_err(|error| format!("无法读取文件 {}: {error}", file_path.display()))?;
+    Ok(encode_hex(&Sha1::digest(bytes)))
+}
+
+/// 读取当前目录中的指定普通文件并返回原始字节。
+#[tauri::command]
+pub fn read_file(path: String, name: String) -> Result<tauri::ipc::Response, String> {
+    let file_path = resolve_file_path(&path, &name)?;
     fs::read(&file_path)
         .map(tauri::ipc::Response::new)
         .map_err(|error| format!("无法读取文件 {}: {error}", file_path.display()))

@@ -13,6 +13,11 @@ type SyncConfigParams = {
   storageId: string;
 };
 
+type SyncCheckParams = {
+  albumId: string;
+  files: SyncFile[];
+};
+
 export type SyncConfig = {
   storageExists: boolean;
   album: Array<{
@@ -29,10 +34,10 @@ export function getConfig(
   return post<SyncConfig>("/api/sync/getConfig", params, config);
 }
 
-/** 返回远端照片库中不存在的文件。 */
+/** 返回指定相册对应的远端照片库中不存在的文件。 */
 export function check(
-  files: SyncFile[],
+  params: SyncCheckParams,
   config?: RequestConfig,
 ): Promise<SyncFile[]> {
-  return post<SyncFile[]>("/api/sync/check", files, config);
+  return post<SyncFile[]>("/api/sync/check", params, config);
 }
