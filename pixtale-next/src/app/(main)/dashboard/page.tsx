@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Database, HardDrive, Images, Users } from "lucide-react";
+import { Database, HardDrive, Images, Video } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -76,6 +76,119 @@ function createResourceUsage(systemInfo: DashboardSystemInfoVo) {
   }));
 }
 
+// 把 Cloudflare 返回的 CPU 时间微秒格式化为毫秒。
+function formatCpuTime(microseconds: number) {
+  const milliseconds = microseconds / 1000;
+
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+    return "0 ms";
+  }
+
+  if (milliseconds < 10) {
+    return `${milliseconds.toFixed(2)} ms`;
+  }
+
+  if (milliseconds < 100) {
+    return `${milliseconds.toFixed(1)} ms`;
+  }
+
+  return `${Math.round(milliseconds)} ms`;
+}
+
+// 纵轴按同一间隔取整，避免顶部多出一个对不齐的刻度。
+function evenAxis(values: number[], factors: number[]) {
+  const max = Math.max(0, ...values);
+
+  if (max === 0) {
+    return { max: 1, ticks: [0, 1] };
+  }
+
+  const padded = max * 1.15;
+  const rough = padded / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const normalized = rough / magnitude;
+  const factor = factors.find((item) => normalized <= item) ?? 10;
+  const step = factor * magnitude;
+  const axisMax = Math.ceil(padded / step) * step;
+  const ticks: number[] = [];
+
+  for (let value = 0; value <= axisMax + step / 1000; value += step) {
+    ticks.push(Math.round(value * 1000) / 1000);
+  }
+
+  return { max: axisMax, ticks };
+}
+
+// 折线横轴只显示本地时分。
+function formatSeriesAxis(createTime: string) {
+  return new Date(createTime).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+// 右端时间向左对齐，图表宽度保持不变。
+function SeriesAxisTick({
+  x = 0,
+  y = 0,
+  fill = "#666",
+  payload,
+  index = 0,
+  visibleTicksCount = 0,
+}: {
+  x?: number | string;
+  y?: number | string;
+  fill?: string;
+  payload?: { value?: string };
+  index?: number;
+  visibleTicksCount?: number;
+}) {
+  const isEnd = visibleTicksCount > 1 && index === visibleTicksCount - 1;
+
+  return (
+    <text
+      x={x}
+      y={y}
+      dy={4}
+      fill={fill}
+      textAnchor={isEnd ? "end" : "middle"}
+      className="recharts-text recharts-cartesian-axis-tick-value"
+    >
+      {formatSeriesAxis(payload?.value ?? "")}
+    </text>
+  );
+}
+
+// 调用次数按千位缩写，例如 16910 显示为 16.9K。
+function formatInvocationCount(value: number) {
+  const count = Math.round(value);
+
+  if (Math.abs(count) < 1000) {
+    return String(count);
+  }
+
+  return `${(count / 1000).toFixed(1)}K`;
+}
+
+// 折线提示只显示本地时分。
+function formatSeriesTooltip(createTime?: string) {
+  if (!createTime) {
+    return "";
+  }
+
+  return formatSeriesAxis(createTime);
+}
+
+// 把 Workers 的小时 CPU 时间和调用次数对齐成折线数据，CPU 时间换算成毫秒。
+function createWorkerSeries(systemInfo: DashboardSystemInfoVo) {
+  return systemInfo.cpuUsage.map((item, index) => ({
+    time: item.createTime,
+    cpu: (item.usage ?? 0) / 1000,
+    requests: systemInfo.memoryUsage[index]?.used ?? 0,
+  }));
+}
+
 // 将采样时间转换为浏览器本地时分秒。
 function formatUsageTime(createTime?: string) {
   if (!createTime) {
@@ -88,6 +201,143 @@ function formatUsageTime(createTime?: string) {
     second: "2-digit",
     hour12: false,
   });
+}
+
+// Edge 上按 Cloudflare Workers 的时间序列画 CPU 时间和调用次数，不按百分比缩放。
+function WorkerMetricCharts({ systemInfo }: { systemInfo: DashboardSystemInfoVo }) {
+  const t = useTranslations("dashboard");
+  // series 是过去 24 小时、按当前时刻对齐后每小时汇总的 CPU 毫秒和调用次数。
+  const series = createWorkerSeries(systemInfo);
+  const cpuChartConfig = {
+    cpu: { label: t("cpuTime"), color: "#982eb6" },
+  } satisfies ChartConfig;
+  const requestsChartConfig = {
+    requests: { label: t("invocations"), color: "#2b7fff" },
+  } satisfies ChartConfig;
+  // axisTicks 只保留序列左右两个端点，横轴不铺中间时间。
+  const axisTicks = series.length > 1
+    ? [series[0].time, series[series.length - 1].time]
+    : series.map((item) => item.time);
+  const cpuScale = evenAxis(series.map((item) => item.cpu), [1, 2, 2.5, 5, 10]);
+  const requestScale = evenAxis(series.map((item) => item.requests), [1, 2, 5, 10]);
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="text-sm font-medium">{t("invocations")}</CardTitle>
+            <span className="text-sm font-medium">
+              {formatInvocationCount(systemInfo.currentMemoryUsed)}
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent className="px-2 pt-2 sm:px-4 sm:pt-4">
+          <ChartContainer config={requestsChartConfig} className="aspect-auto h-[200px] w-full">
+            <AreaChart data={series}>
+              <defs>
+                <linearGradient id="fillWorkerRequests" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="var(--color-requests)" stopOpacity={0.8}/>
+                  <stop offset="95%" stopColor="var(--color-requests)" stopOpacity={0.1}/>
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} />
+              <XAxis
+                dataKey="time"
+                type="category"
+                ticks={axisTicks}
+                tick={SeriesAxisTick}
+                interval={0}
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+              />
+              <YAxis
+                domain={[0, requestScale.max]}
+                ticks={requestScale.ticks}
+                allowDecimals={false}
+                tickFormatter={(value: number) => {
+                  const rounded = Math.round(value);
+                  return rounded >= 1000 ? `${Math.round(rounded / 1000)}k` : String(rounded);
+                }}
+                tickLine={false}
+                axisLine={false}
+                width={26}
+              />
+              <ChartTooltip
+                cursor={false}
+                content={
+                  <ChartTooltipContent
+                    indicator="dot"
+                    valueFormatter={(value) => formatInvocationCount(Number(value))}
+                    labelFormatter={(_, payload) => formatSeriesTooltip(payload[0]?.payload?.time)}
+                  />
+                }
+              />
+              <Area type="monotoneX" dataKey="requests" stroke="var(--color-requests)" fill="url(#fillWorkerRequests)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            </AreaChart>
+          </ChartContainer>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="text-sm font-medium">{t("cpuTime")}</CardTitle>
+            <span className="text-sm font-medium">
+              {formatCpuTime(systemInfo.currentCpuUsage)}
+            </span>
+          </div>
+        </CardHeader>
+        <CardContent className="px-2 pt-2 sm:px-4 sm:pt-4">
+          <ChartContainer config={cpuChartConfig} className="aspect-auto h-[200px] w-full">
+            <AreaChart data={series}>
+              <defs>
+                <linearGradient id="fillWorkerCpu" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="var(--color-cpu)" stopOpacity={0.8}/>
+                  <stop offset="95%" stopColor="var(--color-cpu)" stopOpacity={0.1}/>
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} />
+              <XAxis
+                dataKey="time"
+                type="category"
+                ticks={axisTicks}
+                tick={SeriesAxisTick}
+                interval={0}
+                tickLine={false}
+                axisLine={false}
+                tickMargin={8}
+              />
+              <YAxis
+                domain={[0, cpuScale.max]}
+                ticks={cpuScale.ticks}
+                tickFormatter={(value: number) => {
+                  if (value <= 0) return "0";
+                  if (value < 1) return value.toFixed(2);
+                  if (value < 10) return value.toFixed(1);
+                  return String(Math.round(value));
+                }}
+                tickLine={false}
+                axisLine={false}
+                width={26}
+              />
+              <ChartTooltip
+                cursor={false}
+                content={
+                  <ChartTooltipContent
+                    indicator="dot"
+                    valueFormatter={(value) => formatCpuTime(Number(value) * 1000)}
+                    labelFormatter={(_, payload) => formatSeriesTooltip(payload[0]?.payload?.time)}
+                  />
+                }
+              />
+              <Area type="monotoneX" dataKey="cpu" stroke="var(--color-cpu)" fill="url(#fillWorkerCpu)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            </AreaChart>
+          </ChartContainer>
+        </CardContent>
+      </Card>
+    </>
+  );
 }
 
 // 渲染仪表盘页面。
@@ -203,6 +453,20 @@ export default function Page() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
+                  {t("videoCount")}
+                </CardTitle>
+                <Video className="size-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  {initialDashboardSummary.videoCount.toLocaleString()}
+                </div>
+                <CardDescription>{t("videoCountDescription")}</CardDescription>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">
                   {t("storageUsed")}
                 </CardTitle>
                 <HardDrive className="size-4 text-muted-foreground" />
@@ -228,22 +492,12 @@ export default function Page() {
                 <CardDescription>{t("databaseUsedDescription")}</CardDescription>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
-                  {t("userCount")}
-                </CardTitle>
-                <Users className="size-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {initialDashboardSummary.userCount.toLocaleString()}
-                </div>
-                <CardDescription>{t("userCountDescription")}</CardDescription>
-              </CardContent>
-            </Card>
           </div>
           <div className="grid gap-5 md:grid-cols-2">
+            {systemInfo.metricSource === "workers" ? (
+              <WorkerMetricCharts systemInfo={systemInfo} />
+            ) : (
+            <>
               <Card>
                 <CardHeader>
                   <div className="flex items-center justify-between gap-4">
@@ -372,6 +626,8 @@ export default function Page() {
                   </ChartContainer>
                 </CardContent>
               </Card>
+            </>
+            )}
             </div>
           <div className="grid gap-5 md:grid-cols-3">
             <Card>

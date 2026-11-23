@@ -23,15 +23,6 @@ import { storage } from '@/server/storage/storage';
 
 const userService = {
 
-  // 统计全部用户数量，不按用户状态或类型过滤。
-  async getAllCount(): Promise<number> {
-    const [result] = await orm
-      .select({ total: count(userTab.userId) })
-      .from(userTab);
-
-    return Number(result.total);
-  },
-
   // 头像使用的存储 id：Edge 走 KV，本地走本地存储。
   profileStorageId(): string {
     return isEdgeRuntime() ? KV_STORAGE_ID : LOCAL_STORAGE_ID;

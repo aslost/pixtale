@@ -1,3 +1,6 @@
 JWT_SECRET=abc
 ADMIN=admin
 PASSWORD=123456
+# 概况页读取 D1 占用和 Workers 指标。Token 需要 D1 Read 与 Account Analytics Read。
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=

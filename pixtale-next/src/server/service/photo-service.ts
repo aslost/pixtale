@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, like, lt, lte, notExists, or, sql, sum } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, like, lt, lte, not, notExists, or, sql, sum } from 'drizzle-orm';
 import { createId } from '@/server/lib/id';
 import { type Photo, photoTab } from '@/server/entity/photo';
 import { albumPhotoTab } from '@/server/entity/album-photo';
@@ -46,11 +46,22 @@ import { readVideoDuration, readVideoFrame } from '@/server/lib/video-process';
 
 const photoService = {
 
-  // 统计全部照片数量，不按照片状态过滤。
+  // 统计照片数量，视频不计入，不按状态过滤。
   async getAllCount(): Promise<number> {
     const [result] = await orm
       .select({ total: count(photoTab.photoId) })
-      .from(photoTab);
+      .from(photoTab)
+      .where(not(like(photoTab.type, 'video/%')));
+
+    return Number(result.total);
+  },
+
+  // 统计视频数量，不按状态过滤。
+  async getVideoCount(): Promise<number> {
+    const [result] = await orm
+      .select({ total: count(photoTab.photoId) })
+      .from(photoTab)
+      .where(like(photoTab.type, 'video/%'));
 
     return Number(result.total);
   },

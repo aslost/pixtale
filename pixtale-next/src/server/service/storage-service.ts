@@ -10,6 +10,7 @@ import { type StorageGetUploadUrlBo, type StorageSetTopBo, type StorageToggleSta
 import { type PageVo } from '@/server/entity/vo/common';
 import { type StorageSelectVo, type StorageUploadUrlVo, type StorageUsageVo, type StorageVo } from '@/server/entity/vo/storage';
 import { isEdgeRuntime } from '@/server/const/runtime';
+import { getD1DatabaseSize } from '@/server/lib/system/worker';
 import { FileTypeEnum } from '@/server/enums/file-enum';
 import { SettingSyncDeleteEnum } from '@/server/enums/setting-enum';
 import { StorageStatusEnum, StorageTypeEnum } from '@/server/enums/storage-enum';
@@ -82,10 +83,10 @@ const storageService = {
     });
   },
 
-  // 读取 SQLite 主数据库文件大小。Edge 使用 D1，没有本地文件。
+  // 读取数据库占用。Node 读本地 SQLite 文件，Edge 读 D1 的 file_size。
   async getDatabaseSize(): Promise<number> {
     if (isEdgeRuntime()) {
-      return 0;
+      return getD1DatabaseSize();
     }
 
     const databaseFile = await stat(path.join(process.cwd(), 'data', 'pixtale.sqlite'));
