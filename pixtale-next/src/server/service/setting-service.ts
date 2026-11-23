@@ -3,6 +3,7 @@ import { SETTING_KEY } from '@/server/const/global';
 import { settingTab, type Setting } from '@/server/entity/setting';
 import { orm } from '@/server/infra/db';
 import { SettingListStyleEnum, SettingPublicAlbumEnum } from '@/server/enums/setting-enum';
+import { getRuntime as readRuntime, type AppRuntime } from '@/server/const/runtime';
 
 // 这个模块处理系统设置的数据查询业务。
 
@@ -24,6 +25,11 @@ const settingService = {
       publicAlbum: setting.publicAlbum ?? SettingPublicAlbumEnum.DISABLE,
       listStyle: setting.listStyle ?? SettingListStyleEnum.MASONRY,
     } as Setting;
+  },
+
+  // 返回当前进程运行时，不读取设置表。
+  getRuntime(): AppRuntime {
+    return readRuntime();
   },
 
   // 覆盖写入整份系统配置。
