@@ -1,3 +1,4 @@
+import { isEdgeRuntime } from "@/server/const/runtime"
 import { dashboardService } from "@/server/service/dashboard-service"
 import { DashboardProvider } from "./provider"
 import { getProxyUser } from "@/server/lib/proxy-user"
@@ -22,7 +23,7 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
 
   return (
     <DashboardProvider
-      realtimeEnabled={!process.env.VERCEL}
+      realtimeEnabled={!isEdgeRuntime() && !process.env.VERCEL}
       initialSystemInfo={systemInfo}
       initialDashboardSummary={dashboardSummary}
     >

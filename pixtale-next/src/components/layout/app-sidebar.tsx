@@ -5,7 +5,6 @@ import { NavMain } from "@/components/layout/nav-main"
 import { NavUser } from "@/components/layout/nav-user"
 import { useApp } from "@/app/(main)/provider"
 import { UserTypeEnum } from "@/server/enums/user-enum"
-import { isEdgeRuntime } from "@/server/const/runtime"
 import { useTranslations } from "next-intl"
 import {
   Sidebar,
@@ -43,9 +42,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       { title: t("navigation.trash"), url: "/trash", icon: <Trash2 />, isActive: false },
     ],
     sysMain: [
-      ...(!isEdgeRuntime()
-        ? [{ title: t("navigation.dashboard"), url: "/dashboard", icon: <ChartPie />, isActive: false }]
-        : []),
+      { title: t("navigation.dashboard"), url: "/dashboard", icon: <ChartPie />, isActive: false },
       { title: t("navigation.storage"), url: "/storage", icon: <Database />, isActive: false },
       { title: t("navigation.users"), url: "/users", icon: <User />, isActive: false },
       { title: t("navigation.settings"), url: "/settings", icon: <Settings />, isActive: false },

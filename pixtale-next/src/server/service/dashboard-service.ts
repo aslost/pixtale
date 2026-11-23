@@ -10,13 +10,14 @@ import { isEdgeRuntime } from '@/server/const/runtime';
 import { cache } from '@/server/infra/cache';
 import { photoService } from '@/server/service/photo-service';
 import { storageService } from '@/server/service/storage-service';
-import { userService } from '@/server/service/user-service';
+import { getWorkerMetrics } from '@/server/lib/system/worker';
 import { systemInfo } from '@/server/lib/system';
 
 // 这个模块处理系统资源监控相关业务。
 
 const SYSTEM_USAGE_INTERVAL = 3000;
 const SYSTEM_USAGE_MAX_SIZE = 30;
+const WORKERS_MEMORY_TOTAL = 128 * 1024 * 1024;
 
 const emptySystemUsage: DashboardSystemUsageVo = {
   cpuUsage: [],
@@ -27,15 +28,15 @@ const emptySystemUsage: DashboardSystemUsageVo = {
 
 const dashboardService = {
 
-  // 汇总照片、存储、数据库和用户统计数据。
+  // 汇总照片、视频、存储和数据库统计数据。
   async getDashboardSummary(): Promise<DashboardSummaryVo> {
-    const [photoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed, userCount] = await Promise.all([
+    const [photoCount, videoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed] = await Promise.all([
       photoService.getAllCount(),
+      photoService.getVideoCount(),
       photoService.getTopTypeUsage(),
       photoService.getAllSize(),
       storageService.getTopStorageUsage(),
       storageService.getDatabaseSize(),
-      userService.getAllCount(),
     ]);
 
     // 超过五种类型时保留前四项，其余数量合并为其他，保持饼图总量一致。
@@ -46,7 +47,7 @@ const dashboardService = {
       photoTypeUsage.length = 0;
       photoTypeUsage.push(...visibleTypes, {
         typeDesc: 'other',
-        count: photoCount - visibleCount,
+        count: photoCount + videoCount - visibleCount,
       });
     }
 
@@ -63,7 +64,7 @@ const dashboardService = {
       });
     }
 
-    return { photoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed, userCount };
+    return { photoCount, videoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed };
   },
 
   // 立即采集系统资源，并在每轮完成后安排下一次采集。Edge 与 Vercel 没有可持续采样的主机。
@@ -157,15 +158,28 @@ const dashboardService = {
     };
   },
 
-  // 查询当前服务器 CPU、内存使用情况和系统信息。Edge 无法读取宿主机。
+  // 查询当前服务器 CPU、内存使用情况和系统信息。Edge 改为读取 Workers 分析，不采样宿主机。
   async getSystemInfo(): Promise<DashboardSystemInfoVo> {
     if (isEdgeRuntime()) {
+      const metrics = await getWorkerMetrics();
+
       return {
-        ...emptySystemUsage,
-        cpuCount: 0,
-        memoryTotal: 0,
-        operatingSystem: '',
-        systemArchitecture: '',
+        cpuUsage: metrics.points.map((point) => ({
+          usage: point.cpuTimeUs,
+          createTime: point.createTime,
+        })),
+        memoryUsage: metrics.points.map((point) => ({
+          used: point.requests,
+          usedBytes: 0,
+          createTime: point.createTime,
+        })),
+        currentCpuUsage: metrics.latestCpuTimeUs,
+        currentMemoryUsed: metrics.totalRequests,
+        cpuCount: 1,
+        memoryTotal: WORKERS_MEMORY_TOTAL,
+        operatingSystem: 'Cloudflare Workers',
+        systemArchitecture: 'x64',
+        metricSource: 'workers',
       };
     }
 
@@ -178,6 +192,7 @@ const dashboardService = {
         memoryTotal: info.memoryTotal,
         operatingSystem: info.operatingSystem,
         systemArchitecture: info.architecture,
+        metricSource: 'host',
       };
     }
 
@@ -196,6 +211,7 @@ const dashboardService = {
       memoryTotal: info.memoryTotal,
       operatingSystem: info.operatingSystem,
       systemArchitecture: info.architecture,
+      metricSource: 'host',
     };
   },
 };
