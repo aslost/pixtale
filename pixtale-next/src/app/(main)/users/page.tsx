@@ -20,6 +20,7 @@ import {
   SidebarInset,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { userAdd, userDelete, userList, userSet, userSetTop, userToggleStatus } from "@/request/user"
 import { type UserAddBo, type UserSetBo } from "@/server/entity/bo/user"
 import { type UserVo } from "@/server/entity/vo/user"
@@ -30,6 +31,7 @@ import { useTranslations } from "next-intl"
 
 export default function Page() {
   const t = useTranslations("users")
+  const isMobile = useIsMobile() // 移动端成功提示停留 2.5 秒。
   const { initialUserList } = useUserContext()
   const { sidebarOpen, setSidebarOpen } = useApp()
   // data 保存当前表格展示的用户列表。
@@ -116,6 +118,7 @@ export default function Page() {
       {
         loading: t("deleting"),
         success: t("deleted"),
+        duration: isMobile ? 2500 : 4000,
       }
     )
   }

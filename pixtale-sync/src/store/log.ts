@@ -4,7 +4,7 @@ import { logService, type SyncLog, type SyncLogStatus } from "../service/log";
 
 // 同步日志状态：持久化当前数据、筛选条件和分页位置，进入页面先展示缓存。
 
-type LogFilter = "all" | "1" | "2";
+type LogFilter = "all" | "1" | "2" | "3";
 
 type LogStore = {
   rows: SyncLog[];

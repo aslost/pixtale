@@ -26,6 +26,7 @@
   "photos.upload.start": "Start",
   "photos.upload.concurrentUploads": "Concurrent uploads",
   "photos.upload.retryFailedUploads": "Retry failed uploads",
+  "photos.upload.fileTooLarge": "{name} exceeds {limit} and was skipped",
   "photos.info.basicInformation": "Basic Information",
   "photos.info.histogram": "Histogram",
   "photos.info.histogramDescription": "RGB and luminance histogram",

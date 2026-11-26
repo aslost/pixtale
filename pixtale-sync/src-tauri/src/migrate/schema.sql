@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS log (
     path TEXT NOT NULL,
     task_name TEXT NOT NULL DEFAULT '',
     event_name TEXT NOT NULL DEFAULT '',
-    status INTEGER NOT NULL CHECK (status IN (1, 2)),
+    status INTEGER NOT NULL CHECK (status IN (1, 2, 3)),
     message TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

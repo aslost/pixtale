@@ -32,13 +32,13 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { LogStatusEnum } from "../enum/log";
+import { LogStatusEnum, type LogStatus } from "../enum/log";
 import type { SyncLog } from "../service/log";
 import { useLogStore } from "../store/log";
 
 // 同步日志页：使用 Data Table 分页展示文件同步结果。
 
-type LogFilter = "all" | "1" | "2";
+type LogFilter = "all" | "1" | "2" | "3";
 
 const features = tableFeatures({});
 const columnHelper = createColumnHelper<typeof features, SyncLog>();
@@ -49,6 +49,31 @@ function formatTime(value: string): string {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleString("zh-CN", { hour12: false });
+}
+
+/** 返回日志状态的文案和样式。 */
+function getStatusBadge(status: LogStatus): {
+  label: string;
+  variant: "secondary" | "destructive";
+  className?: string;
+} {
+  if (status === LogStatusEnum.SUCCESS) {
+    return {
+      label: "成功",
+      variant: "secondary",
+      className:
+        "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+    };
+  }
+  if (status === LogStatusEnum.WARNING) {
+    return {
+      label: "警告",
+      variant: "secondary",
+      className:
+        "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+    };
+  }
+  return { label: "失败", variant: "destructive" };
 }
 
 /** 返回指定 Data Table 列的固定宽度。 */
@@ -92,18 +117,14 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: "状态",
-    cell: ({ row }) => (
-      <Badge
-        variant={row.original.status === LogStatusEnum.SUCCESS ? "secondary" : "destructive"}
-        className={
-          row.original.status === LogStatusEnum.SUCCESS
-            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-            : undefined
-        }
-      >
-        {row.original.status === LogStatusEnum.SUCCESS ? "成功" : "失败"}
-      </Badge>
-    ),
+    cell: ({ row }) => {
+      const status = getStatusBadge(row.original.status);
+      return (
+        <Badge variant={status.variant} className={status.className}>
+          {status.label}
+        </Badge>
+      );
+    },
   }),
   columnHelper.accessor("message", {
     header: "消息",
@@ -177,6 +198,7 @@ export default function SyncLogs() {
             <TabsTrigger value="all">全部</TabsTrigger>
             <TabsTrigger value="1">成功</TabsTrigger>
             <TabsTrigger value="2">失败</TabsTrigger>
+            <TabsTrigger value="3">警告</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="relative w-64">

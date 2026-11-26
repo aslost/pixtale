@@ -17,6 +17,7 @@ import {
   SidebarProvider,
   SidebarInset,
 } from "@/components/ui/sidebar"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { usePhotoList } from "@/hooks/use-photo-list"
 import { photoClear, photoDelete, photoRestore } from "@/request/photo"
 import { toast } from "sonner"
@@ -33,6 +34,7 @@ import { useTranslations } from "next-intl"
 // 展示和管理回收站照片，并在操作成功后标记入口需要刷新。
 export default function Page() {
   const t = useTranslations("trash")
+  const isMobile = useIsMobile() // 移动端成功提示停留 2.5 秒。
   const router = useRouter()
   const { initialPhotos } = useTrashPhotoContext()
   // increaseRefreshKey 在照片操作成功后标记回收站入口需要刷新。
@@ -115,6 +117,7 @@ export default function Page() {
         loading: t("clearing"),
         success: t("cleared"),
         error: (error: unknown) => error instanceof Error ? error.message : t("clearFailed"),
+        duration: isMobile ? 2500 : 4000,
       }
     )
   }
