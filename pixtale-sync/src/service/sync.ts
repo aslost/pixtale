@@ -35,6 +35,7 @@ const maxUploadConcurrency = 20;
 const uploadConcurrencyPollInterval = 2000;
 let syncController: AbortController | null = null;
 let syncPromise: Promise<void> | null = null;
+let edgePreparation = Promise.resolve();
 
 const syncService = {
   /** 开始一次同步，同一时间只允许一个同步流程运行。 */
@@ -153,17 +154,24 @@ async function runLoggedEvent<T>(
 }
 
 /** 读取原图，计算 SHA-1，并生成预览图、缩略图、ThumbHash 和 EXIF。 */
-async function prepareEdgePhoto(path: string, file: DirectoryFile) {
-  const [sha1, content] = await Promise.all([
-    invoke<string>("sha1_file", { path, name: file.name }),
-    invoke<ArrayBuffer>("read_file", { path, name: file.name }),
-  ]);
-  const photo = new File([content], file.name, {
-    lastModified: file.modifiedAt,
-    type: getMediaType({ name: file.name, type: "" }),
+function prepareEdgePhoto(path: string, file: DirectoryFile, signal: AbortSignal) {
+  // 一次只读入一张待出图的原图，避免并发上传同时初始化多个 WASM 实例。
+  const result = edgePreparation.then(async () => {
+    signal.throwIfAborted();
+    const sha1 = await invoke<string>("sha1_file", { path, name: file.name });
+    signal.throwIfAborted();
+    const content = await invoke<ArrayBuffer>("read_file", { path, name: file.name });
+    signal.throwIfAborted();
+    const photo = new File([content], file.name, {
+      lastModified: file.modifiedAt,
+      type: getMediaType({ name: file.name, type: "" }),
+    });
+    const derived = await createUploadDerived(photo, signal);
+    return { ...derived, sha1, photo };
   });
-  const derived = await createUploadDerived(photo);
-  return { ...derived, sha1, photo };
+  // 只保留队列完成状态，上一张图失败后仍可处理下一张。
+  edgePreparation = result.then(() => {}, () => {});
+  return result;
 }
 
 /** 读取本地文件并构造照片上传表单。Edge 附带本地生成的派生图。 */
@@ -173,6 +181,7 @@ async function createPhotoForm(
   storageId: string,
   albumId: string,
   runtime: ServerRuntime,
+  signal: AbortSignal,
 ): Promise<FormData> {
   const form = new FormData();
   form.append("lock", `${Date.now()}-${Math.random()}`);
@@ -180,7 +189,7 @@ async function createPhotoForm(
   form.append("storageId", storageId);
 
   if (runtime === "edge") {
-    const prepared = await prepareEdgePhoto(path, file);
+    const prepared = await prepareEdgePhoto(path, file, signal);
     form.append("file", prepared.photo);
     form.append("lastModified", String(prepared.photo.lastModified));
     form.append("sha1", prepared.sha1);
@@ -255,7 +264,7 @@ async function uploadFiles(
         throw new Error(`未找到相册配置：${item.albumName}`);
       }
       if (directUpload) {
-        const prepared = await prepareEdgePhoto(item.path, item.file);
+        const prepared = await prepareEdgePhoto(item.path, item.file, signal);
         await retryRequest(
           () =>
             uploadPhotoDirect({
@@ -273,6 +282,7 @@ async function uploadFiles(
           config.storageId,
           albumId,
           runtime,
+          signal,
         );
         await uploadPhoto(form, signal);
       }

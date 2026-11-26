@@ -197,9 +197,20 @@ fn resolve_file_path(path: &str, name: &str) -> Result<std::path::PathBuf, Strin
 #[tauri::command]
 pub fn sha1_file(path: String, name: String) -> Result<String, String> {
     let file_path = resolve_file_path(&path, &name)?;
-    let bytes = fs::read(&file_path)
+    let mut file = fs::File::open(&file_path)
         .map_err(|error| format!("无法读取文件 {}: {error}", file_path.display()))?;
-    Ok(encode_hex(&Sha1::digest(bytes)))
+    let mut sha1 = Sha1::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let length = file
+            .read(&mut buffer)
+            .map_err(|error| format!("无法读取文件 {}: {error}", file_path.display()))?;
+        if length == 0 {
+            break;
+        }
+        sha1.update(&buffer[..length]);
+    }
+    Ok(encode_hex(sha1.finalize()))
 }
 
 /// 读取当前目录中的指定普通文件并返回原始字节。
