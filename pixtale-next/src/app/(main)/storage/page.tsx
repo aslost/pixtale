@@ -20,6 +20,7 @@ import {
   SidebarInset,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { storageAdd, storageDelete, storageList, storageSet, storageSetTop, storageToggleStatus } from "@/request/storage"
 import { type Storage, type StorageInto } from "@/server/entity/storage"
 import { useStorageColumns } from "@/components/storage/storage-columns";
@@ -30,6 +31,7 @@ import { useTranslations } from "next-intl"
 
 export default function Page() {
   const t = useTranslations("storage")
+  const isMobile = useIsMobile() // 移动端成功提示停留 2.5 秒。
   const { initialStorageList } = useStorageContext()
   const { sidebarOpen, setSidebarOpen, refreshStorages } = useApp()
   // data 保存当前表格展示的存储配置列表。
@@ -94,6 +96,7 @@ export default function Page() {
       {
         loading: t("deleting"),
         success: t("deleted"),
+        duration: isMobile ? 2500 : 4000,
       }
     )
   }

@@ -26,6 +26,7 @@
   "photos.upload.start": "开始",
   "photos.upload.concurrentUploads": "并发上传",
   "photos.upload.retryFailedUploads": "失败重试",
+  "photos.upload.fileTooLarge": "{name} 超过{limit}，已跳过",
   "photos.info.basicInformation": "基本信息",
   "photos.info.histogram": "直方图",
   "photos.info.histogramDescription": "RGB 与亮度直方图",

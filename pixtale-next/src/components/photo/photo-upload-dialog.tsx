@@ -52,7 +52,7 @@ import { type StorageSelectVo } from "@/server/entity/vo/storage"
 import { useTranslations } from "next-intl"
 import { useIsMobile } from "@/hooks/use-mobile"
 
-type UploadStatus = "new" | "waiting" | "uploading" | "success" | "failed" | "skipped"
+type UploadStatus = "new" | "waiting" | "uploading" | "success" | "failed" | "warning" | "skipped"
 
 interface UploadPreview {
   id: string
@@ -89,8 +89,22 @@ const UploadGridContext = createContext<RefObject<UploadGridApi> | null>(null)
 const STATUS_ICON = {
   success: CheckIcon,
   failed: CircleAlertIcon,
+  warning: CircleAlertIcon,
   skipped: RedoDot,
 } as const
+const TELEGRAM_UPLOAD_LIMIT = 20 * 1024 * 1024
+const KV_UPLOAD_LIMIT = 25 * 1024 * 1024
+
+// 按存储类型返回单文件上限。Telegram 20MB，KV 25MB，其它存储不限制。
+function getUploadSizeLimit(storageType: number | undefined): { bytes: number; label: string } | null {
+  if (storageType === StorageTypeEnum.TELEGRAM) {
+    return { bytes: TELEGRAM_UPLOAD_LIMIT, label: "20M" }
+  }
+  if (storageType === StorageTypeEnum.KV) {
+    return { bytes: KV_UPLOAD_LIMIT, label: "25M" }
+  }
+  return null
+}
 
 // 判断格子是待上传文件还是末尾的添加按钮。
 function isUploadPreview(item: UploadGridItem): item is UploadPreview {
@@ -394,7 +408,7 @@ export function PhotoUploadDialog() {
     setPreviews([...previewsRef.current, ...next])
   }
 
-  // 把当前符合条件的照片加入上传队列。
+  // 把未开始和失败的照片加入上传队列。警告是体积超限，不进入重试。
   function enqueueUploadItems() {
     const uploadList = previewsRef.current.filter((preview) => (
       preview.status === "new" || preview.status === "failed"
@@ -422,6 +436,19 @@ export function PhotoUploadDialog() {
   // 上传单张照片，并按结果刷新当前照片状态。
   async function uploadPhoto(preview: UploadPreview) {
     const currentStorageId = uploadStorageIdRef.current!
+    const storageType = storages.find((storage) => storage.storageId === currentStorageId)?.type
+    const sizeLimit = getUploadSizeLimit(storageType)
+
+    // 超过存储上限时标为警告并弹出提示，跳过上传，不走失败重试。
+    if (sizeLimit && preview.file.size > sizeLimit.bytes) {
+      toast.warning(t("fileTooLarge", { name: preview.file.name, limit: sizeLimit.label }), {
+        position: isMobile ? "top-center" : "bottom-center",
+      })
+      setPreviews(previewsRef.current.map((p) => (
+        p.id === preview.id ? { ...p, progress: 100, status: "warning" } : p
+      )))
+      return
+    }
 
     setPreviews(previewsRef.current.map((p) => (
       p.id === preview.id ? { ...p, progress: 0, status: "uploading" } : p
@@ -480,7 +507,6 @@ export function PhotoUploadDialog() {
         )))
       }
       const registerAbort = (abort: () => void) => abortMapRef.current.set(preview.id, abort)
-      const storageType = storages.find((storage) => storage.storageId === currentStorageId)?.type
       let result: PhotoAddResultVo
 
       // Edge 下对象存储不论文件大小都直传，完成后再保存记录。
