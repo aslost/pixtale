@@ -52,7 +52,7 @@ import { type StorageSelectVo } from "@/server/entity/vo/storage"
 import { useTranslations } from "next-intl"
 import { useIsMobile } from "@/hooks/use-mobile"
 
-type UploadStatus = "new" | "waiting" | "uploading" | "success" | "failed" | "warning" | "skipped"
+type UploadStatus = "new" | "waiting" | "uploading" | "success" | "failed" | "skipped"
 
 interface UploadPreview {
   id: string
@@ -89,21 +89,16 @@ const UploadGridContext = createContext<RefObject<UploadGridApi> | null>(null)
 const STATUS_ICON = {
   success: CheckIcon,
   failed: CircleAlertIcon,
-  warning: CircleAlertIcon,
   skipped: RedoDot,
 } as const
-const TELEGRAM_UPLOAD_LIMIT = 20 * 1024 * 1024
-const KV_UPLOAD_LIMIT = 25 * 1024 * 1024
 
-// 按存储类型返回单文件上限。Telegram 20MB，KV 25MB，其它存储不限制。
-function getUploadSizeLimit(storageType: number | undefined): { bytes: number; label: string } | null {
-  if (storageType === StorageTypeEnum.TELEGRAM) {
-    return { bytes: TELEGRAM_UPLOAD_LIMIT, label: "20M" }
-  }
-  if (storageType === StorageTypeEnum.KV) {
-    return { bytes: KV_UPLOAD_LIMIT, label: "25M" }
-  }
-  return null
+const UPLOAD_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "avif", "jfif", "heic", "heif", "hif"])
+const UPLOAD_VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm"])
+
+// 判断文件能否加入上传列表。图片扩展名与同步端一致，视频只收 mp4、m4v、mov、webm。
+function isUploadFile(file: File) {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? ""
+  return UPLOAD_IMAGE_EXTENSIONS.has(extension) || UPLOAD_VIDEO_EXTENSIONS.has(extension)
 }
 
 // 判断格子是待上传文件还是末尾的添加按钮。
@@ -198,6 +193,7 @@ function useUploadScroller(isMobile: boolean) {
 
 interface PhotoUploadFooterProps {
   fileInputRef: RefObject<HTMLInputElement | null>
+  isMobile: boolean
   storages: StorageSelectVo[]
   selectedStorageId: string | null
   uploading: boolean
@@ -388,9 +384,9 @@ export function PhotoUploadDialog() {
     setUploading(false)
   }
 
-  // 处理选择照片后的每张新增照片。
+  // 处理选择照片后的每张新增照片，丢弃不在允许扩展名内的文件。
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? [])
+    const files = Array.from(event.target.files ?? []).filter(isUploadFile)
     event.target.value = ""
 
     if (!files.length) {
@@ -408,7 +404,7 @@ export function PhotoUploadDialog() {
     setPreviews([...previewsRef.current, ...next])
   }
 
-  // 把未开始和失败的照片加入上传队列。警告是体积超限，不进入重试。
+  // 把未开始和失败的照片加入上传队列。
   function enqueueUploadItems() {
     const uploadList = previewsRef.current.filter((preview) => (
       preview.status === "new" || preview.status === "failed"
@@ -437,18 +433,6 @@ export function PhotoUploadDialog() {
   async function uploadPhoto(preview: UploadPreview) {
     const currentStorageId = uploadStorageIdRef.current!
     const storageType = storages.find((storage) => storage.storageId === currentStorageId)?.type
-    const sizeLimit = getUploadSizeLimit(storageType)
-
-    // 超过存储上限时标为警告并弹出提示，跳过上传，不走失败重试。
-    if (sizeLimit && preview.file.size > sizeLimit.bytes) {
-      toast.warning(t("fileTooLarge", { name: preview.file.name, limit: sizeLimit.label }), {
-        position: isMobile ? "top-center" : "bottom-center",
-      })
-      setPreviews(previewsRef.current.map((p) => (
-        p.id === preview.id ? { ...p, progress: 100, status: "warning" } : p
-      )))
-      return
-    }
 
     setPreviews(previewsRef.current.map((p) => (
       p.id === preview.id ? { ...p, progress: 0, status: "uploading" } : p
@@ -694,6 +678,7 @@ export function PhotoUploadDialog() {
           <DialogFooter className="flex-row items-center justify-between gap-3 sm:justify-between">
             <PhotoUploadFooter
               fileInputRef={fileInputRef}
+              isMobile={isMobile}
               storages={storages}
               selectedStorageId={selectedStorageId}
               uploading={uploading}
@@ -725,6 +710,7 @@ export function PhotoUploadDialog() {
         <DrawerFooter className="flex-row items-center justify-between gap-3">
           <PhotoUploadFooter
             fileInputRef={fileInputRef}
+            isMobile={isMobile}
             storages={storages}
             selectedStorageId={selectedStorageId}
             uploading={uploading}
@@ -920,6 +906,7 @@ function PhotoUploadGrid({ previews, generationRef, isMobile, onAddPhoto, onCove
 // 渲染文件选择、存储配置和上传操作按钮。
 function PhotoUploadFooter({
   fileInputRef,
+  isMobile,
   storages,
   selectedStorageId,
   uploading,
@@ -936,7 +923,7 @@ function PhotoUploadFooter({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,video/*,.mkv,.mts,.m2ts"
+        accept={isMobile ? undefined : ".jpg,.jpeg,.png,.webp,.gif,.avif,.jfif,.heic,.heif,.hif,.mp4,.m4v,.mov,.webm"}
         multiple
         className="hidden"
         onChange={onFileChange}

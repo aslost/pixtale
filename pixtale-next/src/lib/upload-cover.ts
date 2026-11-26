@@ -142,8 +142,67 @@ async function cropSquareCover(source: CanvasImageSource, width: number, height:
   }
 }
 
-// 从视频约 0.1 秒截取一帧。先播放再跳转，让手机真正解码；无法解码时返回空。
+// HTTPS 下用 mediabunny 抽一帧并裁成方图。无法解码时返回空。
+async function createMediabunnyCover(file: File, signal?: AbortSignal): Promise<ImageBitmap | null> {
+  if (signal?.aborted) {
+    throw abortError()
+  }
+
+  const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import("mediabunny")
+  if (signal?.aborted) {
+    throw abortError()
+  }
+
+  const input = new Input({
+    formats: ALL_FORMATS,
+    source: new BlobSource(file),
+  })
+
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (signal?.aborted) {
+      throw abortError()
+    }
+    if (!track || !(await track.canDecode())) {
+      return null
+    }
+
+    const [first, duration] = await Promise.all([
+      track.getFirstTimestamp(),
+      track.computeDurationOrNull(),
+    ])
+    if (signal?.aborted) {
+      throw abortError()
+    }
+
+    const target = duration != null && Number.isFinite(duration) && duration > 0
+      ? Math.min(0.1, duration / 2)
+      : first
+    const frame = await new CanvasSink(track, {
+      width: COVER_SIZE,
+      height: COVER_SIZE,
+      fit: "cover",
+    }).getCanvas(Math.max(first, target))
+
+    if (!frame || signal?.aborted) {
+      if (signal?.aborted) {
+        throw abortError()
+      }
+      return null
+    }
+
+    return createImageBitmap(frame.canvas)
+  } finally {
+    input.dispose()
+  }
+}
+
+// 从视频约 0.1 秒截取一帧。HTTPS 用 mediabunny，其它环境播放后跳转读取。
 function createVideoCover(file: File, signal?: AbortSignal): Promise<ImageBitmap | null> {
+  if (location.protocol === "https:") {
+    return enqueueVideoCover(() => createMediabunnyCover(file, signal), signal)
+  }
+
   // 排队阶段也要接收取消信号，避免离屏任务重新占用手机唯一的解码名额。
   return enqueueVideoCover(() => new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)

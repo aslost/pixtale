@@ -12,15 +12,16 @@ interface PhotoUploadSettingsValue {
 }
 
 const STORAGE_KEY = "photo-upload-settings"
+const maxUploadConcurrency = 4
 
 const defaultSettings: PhotoUploadSettingsValue = {
   concurrency: 1,
   retryOnFail: false,
 }
 
-// 把并发数限制在 1 到 10 之间。
+// 把并发数限制在允许范围内。
 function clampConcurrency(value: number) {
-  return Math.min(10, Math.max(1, Math.round(value)))
+  return Math.min(maxUploadConcurrency, Math.max(1, Math.round(value)))
 }
 
 // 从本地存储读取照片上传设置，读取失败时返回默认值。
@@ -77,7 +78,7 @@ export function PhotoUploadSettings({ onChange }: { onChange?: () => void }) {
         </div>
         <Slider
           min={1}
-          max={10}
+          max={maxUploadConcurrency}
           step={1}
           value={[settings.concurrency]}
           onValueChange={(value) => updateSettings({ concurrency: value[0] })}

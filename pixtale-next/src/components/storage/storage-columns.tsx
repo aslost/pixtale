@@ -85,14 +85,6 @@ export function useStorageColumns({ onEdit, onSetTop, onToggleStatus, onDelete }
           return t("local")
         }
 
-        if (row.original.type === StorageTypeEnum.TELEGRAM) {
-          return t("telegram")
-        }
-
-        if (row.original.type === StorageTypeEnum.KV) {
-          return t("kv")
-        }
-
         return t("objectStorage")
       },
     },
@@ -137,7 +129,7 @@ export function useStorageColumns({ onEdit, onSetTop, onToggleStatus, onDelete }
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onSetTop(row.original.storageId)}>{t("pin")}</DropdownMenuItem>
             <DropdownMenuItem
-              disabled={row.original.type === StorageTypeEnum.LOCAL || row.original.type === StorageTypeEnum.KV}
+              disabled={row.original.type === StorageTypeEnum.LOCAL}
               onClick={() => onDelete(row.original)}
             >
               {t("delete")}

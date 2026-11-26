@@ -14,15 +14,9 @@ const nextConfig: NextConfig = {
   output: process.env.npm_lifecycle_event?.includes('vinext')
     ? undefined
     : 'standalone',
-  // standalone 需要把平台对应的原生依赖资源一并打进产物。
+  // standalone 部署需要一并打包 ExifTool 的 Perl 版资源。
   outputFileTracingIncludes: {
-    "/**":
-      process.platform === "win32"
-        ? [
-            "./node_modules/@img/sharp-win32-x64/**/*",
-            "./node_modules/exiftool-vendored.exe/**/*",
-          ]
-        : ["./node_modules/exiftool-vendored.pl/**/*"],
+    "/**": ["./node_modules/exiftool-vendored.pl/**/*"],
   },
   experimental: {
     turbopackFileSystemCacheForDev: false,

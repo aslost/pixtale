@@ -1,4 +1,3 @@
-import { KV_STORAGE_ID, StorageStatusEnum, StorageTypeEnum } from '@/server/enums/storage-enum';
 import BizError from '@/server/error/biz-error';
 import { db } from '@/server/infra/db';
 import { migrate } from '@/server/infra/migrate';
@@ -29,10 +28,6 @@ const initService = {
 
     const { env } = await import('cloudflare:workers');
     await migrate.d1(env.DB);
-    // Edge 固定写入 KV 存储记录，已存在则跳过。
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO storage (storage_id, name, type, sort, status) VALUES (?, ?, ?, ?, ?)`
-    ).bind(KV_STORAGE_ID, KV_STORAGE_ID, StorageTypeEnum.KV, 0, StorageStatusEnum.NORMAL).run();
     await storageService.refreshStorageCache();
     await userService.init();
   },
