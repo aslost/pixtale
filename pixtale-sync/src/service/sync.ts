@@ -14,7 +14,7 @@ import { useTaskStore } from "../store/task";
 import { taskService } from "./task";
 import { fileService, type DirectoryFile } from "./file";
 import { logService } from "./log";
-import { settingsService } from "./settings";
+import { maxUploadConcurrency, settingsService } from "./settings";
 import { userService } from "./user";
 import { storageService } from "./storage";
 
@@ -31,17 +31,8 @@ type UploadFile = {
   file: DirectoryFile;
 };
 
-type UploadSizeLimit = {
-  size: number;
-  message: string;
-};
-
 const syncRequestRetryCount = 2;
-const maxUploadConcurrency = 20;
 const uploadConcurrencyPollInterval = 2000;
-// Telegram 略低于 20MB，KV 为 25MiB。超过上限的文件只记录警告，不上传。
-const telegramMaxFileSize = 19_900_000;
-const kvMaxFileSize = 25 * 1024 * 1024;
 let syncController: AbortController | null = null;
 let syncPromise: Promise<void> | null = null;
 let edgePreparation = Promise.resolve();
@@ -217,19 +208,6 @@ async function createPhotoForm(
   return { fields, preview, thumbnail };
 }
 
-/** 返回存储的单文件上传上限和跳过说明，没有上限时不跳过。 */
-async function getUploadSizeLimit(storageId: string): Promise<UploadSizeLimit | undefined> {
-  const storages = await storageService.list();
-  const storage = storages.find((item) => item.storageId === storageId);
-  if (storage?.type === StorageTypeEnum.TELEGRAM) {
-    return { size: telegramMaxFileSize, message: "超过 20M，已跳过" };
-  }
-  if (storage?.type === StorageTypeEnum.KV) {
-    return { size: kvMaxFileSize, message: "超过 25MB，已跳过" };
-  }
-  return undefined;
-}
-
 /** 判断任务存储是否为 S3。Edge 下与网页端一样走直传。 */
 async function isS3Storage(storageId: string): Promise<boolean> {
   const storages = await storageService.list();
@@ -242,7 +220,7 @@ async function isS3Storage(storageId: string): Promise<boolean> {
 
 /** 按当前设置动态并发上传缺失文件。 */
 async function uploadFiles(
-  taskId: number,
+  taskId: string,
   taskName: string,
   files: UploadFile[],
   config: SyncConfigIds,
@@ -253,7 +231,6 @@ async function uploadFiles(
   let activeUploads = 0;
   let nextIndex = 0;
   const directUpload = runtime === "edge" && await isS3Storage(config.storageId);
-  const sizeLimit = await getUploadSizeLimit(config.storageId);
 
   /** 等待下一次并发设置检查。 */
   function waitForConcurrencyUpdate(): Promise<void> {
@@ -266,17 +243,6 @@ async function uploadFiles(
   async function uploadItem(item: UploadFile): Promise<void> {
     try {
       if (signal.aborted) {
-        return;
-      }
-      // 超限文件保留在扫描结果里，上传前跳过并记一条警告。
-      if (sizeLimit && item.file.size >= sizeLimit.size) {
-        await logService.add(
-          taskName,
-          item.file.name,
-          item.file.path,
-          LogStatusEnum.WARNING,
-          sizeLimit.message,
-        );
         return;
       }
 
@@ -360,7 +326,7 @@ async function uploadFiles(
     }
   }
 
-  // 预先创建最多 20 个 worker；实际领取数量由最新设置控制。
+  // 按并发上限创建 worker，实际领取数量由最新设置控制。
   const workerCount = Math.min(maxUploadConcurrency, files.length);
   await Promise.all(
     Array.from({ length: workerCount }, () => worker()),

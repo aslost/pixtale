@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { useEffect, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { NavMain } from "@/components/layout/nav-main"
 import { NavUser } from "@/components/layout/nav-user"
 import { useApp } from "@/app/(main)/provider"
@@ -27,6 +29,10 @@ function getAvatarUrl(avatar: string | undefined, fallbackAvatar: string) {
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const t = useTranslations("layout")
   const { userInfo, title } = useApp()
+  const pathname = usePathname()
+  const router = useRouter()
+  // pendingUrl 是点击后立即高亮的菜单地址，路由请求要等这次选中绘制完成再发出。
+  const [pendingUrl, setPendingUrl] = useState<string | null>(null)
   // hasChineseTitle 用于判断站点名称是否包含中文字符。
   const hasChineseTitle = /[\u3400-\u9fff]/u.test(title)
   const data = {
@@ -56,6 +62,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     avatar: getAvatarUrl(userInfo?.avatar, data.user.avatar),
   }
 
+  useEffect(() => {
+    if (!pendingUrl) {
+      return
+    }
+
+    if (pathname === pendingUrl || pathname.startsWith(`${pendingUrl}/`)) {
+      setPendingUrl(null)
+      return
+    }
+
+    // 等选中态绘制到屏幕上，再发起页面请求。
+    const frame = requestAnimationFrame(() => {
+      router.push(pendingUrl)
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [pathname, pendingUrl, router])
+
   return (
     <Sidebar collapsible="icon" className="yarl__no_scroll_padding" {...props}>
       <SidebarHeader>
@@ -73,9 +97,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
+        <NavMain items={data.navMain} pendingUrl={pendingUrl} onSelect={setPendingUrl} />
         {canViewSystem && (
-          <NavMain items={data.sysMain} label={t("systemSettings")} />
+          <NavMain items={data.sysMain} label={t("systemSettings")} pendingUrl={pendingUrl} onSelect={setPendingUrl} />
         )}
       </SidebarContent>
       <SidebarFooter>

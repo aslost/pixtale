@@ -2,6 +2,7 @@ import { rgbaToThumbHash } from "thumbhash";
 import { getMediaType } from "./media";
 import { isHeicFile, readUploadExif } from "./upload-exif";
 import type { UploadDerived, UploadDerivedResult } from "./upload-derived";
+import vipsScript from "./vips-es6.js?raw";
 
 // 这个模块用 wasm-vips 生成预览图、缩略图和 ThumbHash。HEIC 先用 heic-to 转成 JPEG，视频先用 mediabunny 抽首帧。
 
@@ -26,18 +27,31 @@ interface VipsApi {
   };
 }
 
-type VipsFactory = (options: { locateFile: (file: string) => string }) => Promise<VipsApi>;
+type VipsFactory = (options: {
+  locateFile: (file: string) => string;
+  mainScriptUrlOrBlob: string;
+}) => Promise<VipsApi>;
 
 let vipsPromise: Promise<VipsApi> | undefined;
 
-/** 从应用静态资源加载当前 Worker 的 wasm-vips 实例。 */
+/** 加载 wasm-vips 并用 Blob URL 启动其子 Worker。 */
 async function initVips() {
-  const href = new URL("/wasm/vips-es6.js", globalThis.location.href).href;
-  const { default: Vips } = await import(/* @vite-ignore */ href) as { default: VipsFactory };
-  const vips = await Vips({ locateFile: (file: string) => `/wasm/${file}` });
-  // 文件之间没有可复用的出图操作，关闭缓存以释放对上一张图的引用。
-  vips.Cache.max = 0;
-  return vips;
+  // WebView2 在 Tauri 发布版里加载嵌套 Worker 的本地脚本可能挂起（tauri#15755）。
+  const scriptUrl = URL.createObjectURL(new Blob([vipsScript], { type: "text/javascript" }));
+  try {
+    const { default: Vips } = await import(/* @vite-ignore */ scriptUrl) as { default: VipsFactory };
+    const vips = await Vips({
+      // Blob URL 无法作为 WASM 文件的基准路径，继续从应用资源目录读取。
+      locateFile: (file: string) => `/wasm/${file}`,
+      mainScriptUrlOrBlob: scriptUrl,
+    });
+    // 文件之间没有可复用的出图操作，关闭缓存以释放对上一张图的引用。
+    vips.Cache.max = 0;
+    return vips;
+  } catch (error) {
+    URL.revokeObjectURL(scriptUrl);
+    throw error;
+  }
 }
 
 /** 按 sharp fit:outside + withoutEnlargement 缩放。 */

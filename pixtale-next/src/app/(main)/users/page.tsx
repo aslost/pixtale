@@ -118,7 +118,7 @@ export default function Page() {
       {
         loading: t("deleting"),
         success: t("deleted"),
-        duration: isMobile ? 2500 : 4000,
+        duration: isMobile ? 2000 : 4000,
       }
     )
   }

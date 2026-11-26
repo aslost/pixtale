@@ -9,9 +9,7 @@ use tauri_plugin_opener::OpenerExt;
 const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "webp", "gif", "avif", "jfif", "heic", "heif", "hif",
 ];
-const VIDEO_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "webm", "mkv", "avi", "mpg", "mpeg", "3gp", "mts", "m2ts",
-];
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "webm"];
 const HEIC_EXTENSIONS: &[&str] = &["heic", "heif", "hif"];
 
 #[derive(Serialize)]

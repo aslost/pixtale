@@ -1,0 +1,14 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Pixtale Sync",
+        "decorations": true,
+        "width": 1000,
+        "height": 640,
+        "minHeight": 640,
+        "minWidth": 1000
+      }
+    ]
+  }
+}

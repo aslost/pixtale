@@ -44,8 +44,9 @@ function CenterPlayButton({ videoRef }: { videoRef: RefObject<HTMLVideoElement |
     if (!video) {
       return
     }
-    if (video.paused) {
-      void video.play()
+    if (video.paused || video.error) {
+      // 加载错误由媒体元素记录，用户可以再次点击重试。
+      void video.play().catch(() => {})
       toggleControls?.(false)
       return
     }
@@ -173,10 +174,13 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
     }
     video.addEventListener("volumechange", syncMutedPreference)
 
-    // 拖动松手会被播放器当成点击，切页过程中不允许开始播放。
+    // 切页时拦住误触，用户重试时重新加载出错的媒体。
     video.play = () => {
       if (!activeRef.current || changingRef.current) {
         return Promise.resolve()
+      }
+      if (video.error) {
+        video.load()
       }
       return play()
     }

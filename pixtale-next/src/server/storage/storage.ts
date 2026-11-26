@@ -1,18 +1,39 @@
 import { type Storage } from '@/server/entity/storage';
-import { StorageStatusEnum } from '@/server/enums/storage-enum';
+import { KV_STORAGE_ID, StorageStatusEnum, StorageTypeEnum } from '@/server/enums/storage-enum';
 import BizError from '@/server/error/biz-error';
 import { storageService } from '@/server/service/storage-service';
 import '@/server/storage/local-storage';
 import '@/server/storage/s3-storage';
-import '@/server/storage/telegram-storage';
 import '@/server/storage/kv-storage';
 import { resolveStorageStrategy } from '@/server/storage/storage-registry';
 import { type StorageObject, type StorageRange, type StorageStrategy, type StorageUploadObject } from '@/server/storage/storage-types';
 
 // 这个模块按策略选择存储实现。
 
-// 根据存储 id 查询可用存储配置。
+// 头像使用的 KV 不入库，这里补一条仅供策略调用的配置。
+function profileKvStorage(): Storage {
+  return {
+    storageId: KV_STORAGE_ID,
+    name: KV_STORAGE_ID,
+    type: StorageTypeEnum.KV,
+    domain: null,
+    bucket: null,
+    region: null,
+    endpoint: null,
+    accessKey: null,
+    secretKey: null,
+    userId: null,
+    sort: 0,
+    status: StorageStatusEnum.NORMAL,
+  };
+}
+
+// 根据存储 id 查询可用存储配置。头像 KV 不查存储表。
 async function getStorage(storageId: string): Promise<Storage> {
+  if (storageId === KV_STORAGE_ID) {
+    return profileKvStorage();
+  }
+
   const storageList = await storageService.getStorageList();
   const fileStorage = storageList.find((item) => item.storageId === storageId);
 

@@ -6,7 +6,7 @@ import { fileService } from "./file";
 // 同步任务业务：管理任务数据、文件统计和同步进度。
 
 export type Task = {
-  id: number;
+  id: string;
   userId: string;
   name: string;
   path: string;
@@ -51,7 +51,7 @@ const taskService = {
          CASE WHEN task.sort_at IS NULL THEN 1 ELSE 0 END,
          task.sort_at DESC,
          task.created_at ASC,
-         task.id ASC`,
+         task.rowid ASC`,
         [userId],
       );
     } catch {
@@ -81,40 +81,46 @@ const taskService = {
   ): Promise<void> {
     const db = await getDb();
     const taskName = getTaskName(path);
-    const result = await db.execute(
+    const taskId = crypto.randomUUID();
+    await db.execute(
       `INSERT INTO task (
-       user_id, name, path, storage_id, item_count, item_size,
+       id, user_id, name, path, storage_id, item_count, item_size,
        completed_count, completed_size
-     ) VALUES ($1, $2, $3, $4, $5, $6, 0, 0)`,
-      [userId, taskName, path, storageId, 0, 0],
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0)`,
+      [taskId, userId, taskName, path, storageId, 0, 0],
     );
+    void useTaskStore.getState().refresh();
 
-    if (result.lastInsertId !== undefined) {
-      const taskId = result.lastInsertId;
-      void useTaskStore.getState().refresh();
+    // 后台扫描新任务，完成后回写文件数量和总大小。
+    void fileService.scan(path, taskName)
+      .then(async (directories) => {
+        const files = directories.flatMap((directory) => directory.files);
+        const itemSize = files.reduce((total, file) => total + file.size, 0);
+        await taskService.updateProgress(taskId, files.length, itemSize, 0, 0);
+        await useTaskStore.getState().refresh();
+      })
+      .catch((error) => {
+        console.error(`读取任务目录失败：${path}`, error);
+      });
+  },
 
-      // 后台扫描新任务，完成后回写文件数量和总大小。
-      void fileService.scan(path, taskName)
-        .then(async (directories) => {
-          const files = directories.flatMap((directory) => directory.files);
-          const itemSize = files.reduce((total, file) => total + file.size, 0);
-          await taskService.updateProgress(taskId, files.length, itemSize, 0, 0);
-          await useTaskStore.getState().refresh();
-        })
-        .catch((error) => {
-          console.error(`读取任务目录失败：${path}`, error);
-        });
-    }
+  /** 修改任务使用的存储空间。 */
+  async updateStorage(id: string, storageId: string): Promise<void> {
+    const db = await getDb();
+    await db.execute("UPDATE task SET storage_id = $1 WHERE id = $2", [
+      storageId,
+      id,
+    ]);
   },
 
   /** 根据 id 删除同步任务。 */
-  async remove(id: number): Promise<void> {
+  async remove(id: string): Promise<void> {
     const db = await getDb();
     await db.execute("DELETE FROM task WHERE id = $1", [id]);
   },
 
   /** 使用当前时间戳将指定任务置顶。 */
-  async pin(id: number): Promise<void> {
+  async pin(id: string): Promise<void> {
     const db = await getDb();
     await db.execute("UPDATE task SET sort_at = $1 WHERE id = $2", [
       Date.now(),
@@ -124,7 +130,7 @@ const taskService = {
 
   /** 更新任务的项目总量和当前完成进度。 */
   async updateProgress(
-    id: number,
+    id: string,
     itemCount: number,
     itemSize: number,
     completedCount: number,
@@ -143,7 +149,7 @@ const taskService = {
   },
 
   /** 单个文件同步成功后递增任务完成数量和大小。 */
-  async increaseProgress(id: number, size: number): Promise<void> {
+  async increaseProgress(id: string, size: number): Promise<void> {
     const db = await getDb();
     await db.execute(
       `UPDATE task
@@ -156,7 +162,7 @@ const taskService = {
 
   /** 更新单个同步任务的运行状态。 */
   async updateTaskStatus(
-    id: number,
+    id: string,
     status: TaskStatus,
   ): Promise<void> {
     const db = await getDb();
@@ -173,7 +179,7 @@ const taskService = {
   },
 
   /** 记录指定任务最近一次完整同步的完成时间。 */
-  async updateLastSyncAt(id: number): Promise<void> {
+  async updateLastSyncAt(id: string): Promise<void> {
     const db = await getDb();
     await db.execute(
       "UPDATE task SET last_sync_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = $1",

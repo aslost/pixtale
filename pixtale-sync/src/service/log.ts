@@ -6,7 +6,7 @@ import { getDb } from "../lib/db";
 export type SyncLogStatus = LogStatus;
 
 export type SyncLog = {
-  id: number;
+  id: string;
   path: string;
   taskName: string;
   eventName: string;
@@ -35,9 +35,9 @@ const logService = {
   ): Promise<void> {
     const db = await getDb();
     await db.execute(
-      `INSERT INTO log (task_name, event_name, path, status, message)
-     VALUES ($1, $2, $3, $4, $5)`,
-      [taskName, eventName, path, status, message ?? null],
+      `INSERT INTO log (id, task_name, event_name, path, status, message)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+      [crypto.randomUUID(), taskName, eventName, path, status, message ?? null],
     );
   },
 
@@ -74,7 +74,7 @@ const logService = {
               created_at AS createdAt
        FROM log
        ${where}
-       ORDER BY id DESC
+       ORDER BY created_at DESC, rowid DESC
        LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
         [...params, pageSize, offset],
       ),
@@ -107,7 +107,7 @@ const logService = {
      WHERE id IN (
        SELECT id
        FROM log
-       ORDER BY id DESC
+       ORDER BY created_at DESC, rowid DESC
        LIMIT -1 OFFSET $1
      )`,
       [maxCount],

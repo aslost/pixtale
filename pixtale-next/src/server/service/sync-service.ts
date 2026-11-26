@@ -1,5 +1,6 @@
 import { type SyncCheckBo, type SyncConfigBo } from '@/server/entity/bo/sync';
 import { type SyncCheckVo, type SyncGetConfigVo } from '@/server/entity/vo/sync';
+import { isEdgeRuntime } from '@/server/const/runtime';
 import BizError from '@/server/error/biz-error';
 import { albumService } from '@/server/service/album-service';
 import { photoService } from '@/server/service/photo-service';
@@ -24,7 +25,7 @@ const syncService = {
     return { album };
   },
 
-  // 筛选当前用户照片库中不存在的文件，并把已存在且未关联的照片挂到指定相册。
+  // 筛选当前用户照片库中不存在的文件。Node 把已存在且未关联的照片挂到指定相册，Edge 只返回缺失文件。
   async check(params: SyncCheckBo, userId: string): Promise<SyncCheckVo[]> {
     const albumId = params.albumId?.trim();
     const files = params.files ?? [];
@@ -49,18 +50,25 @@ const syncService = {
 
     const missing: SyncCheckVo[] = [];
     const existingPhotoIds: string[] = [];
+    const edge = isEdgeRuntime();
 
     for (const file of files) {
       const photoIds = photoMap.get(`${file.name}\0${file.size}`);
 
       if (photoIds) {
-        existingPhotoIds.push(...photoIds);
+        if (!edge) {
+          existingPhotoIds.push(...photoIds);
+        }
       } else {
         missing.push(file);
       }
     }
 
-    // 已入库的照片按批核对相册关联，缺的再补上。
+    // Edge 不写相册关联，直接返回缺失文件。
+    if (edge) {
+      return missing;
+    }
+
     if (existingPhotoIds.length) {
       await albumService.addMissingPhoto({
         albumId,

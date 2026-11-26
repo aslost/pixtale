@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS storage (
 );
 
 CREATE TABLE IF NOT EXISTS task (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL DEFAULT '',
     path TEXT NOT NULL,
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS task (
 CREATE INDEX IF NOT EXISTS task_user_id_idx ON task(user_id);
 
 CREATE TABLE IF NOT EXISTS log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT PRIMARY KEY,
     path TEXT NOT NULL,
     task_name TEXT NOT NULL DEFAULT '',
     event_name TEXT NOT NULL DEFAULT '',
@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS log (
 CREATE TABLE IF NOT EXISTS settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     task_interval INTEGER NOT NULL DEFAULT 10,
+    upload_timeout INTEGER NOT NULL DEFAULT 300 CHECK (upload_timeout > 0),
     log_max_count INTEGER NOT NULL DEFAULT 10000,
     task_status INTEGER NOT NULL DEFAULT 2 CHECK (task_status IN (1, 2)),
     upload_concurrency INTEGER NOT NULL DEFAULT 1 CHECK (upload_concurrency BETWEEN 1 AND 20),

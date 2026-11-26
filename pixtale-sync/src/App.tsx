@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CirclePlus,
   FileText,
@@ -6,6 +6,7 @@ import {
   Play,
   RefreshCw,
   Settings as SettingsIcon,
+  Settings2,
   Square,
   Trash2,
 } from "lucide-react";
@@ -14,6 +15,14 @@ import NavUser from "./components/NavUser";
 import SiteHeader from "./components/SiteHeader";
 import TitleBar from "./components/TitleBar";
 import { Button } from "./components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -38,11 +47,14 @@ import { settingsService } from "./service/settings";
 import { syncService } from "./service/sync";
 import { userService } from "./service/user";
 import { useTaskStore } from "./store/task";
-import { useLogStore } from "./store/log";
+import { logRefreshIntervals, useLogStore } from "./store/log";
 
 // 应用壳：管理侧栏切页与同步任务操作。
 
 type PageKey = "tasks" | "logs" | "settings";
+
+// macOS 使用系统标题栏，其他平台显示应用内标题栏。
+const hasNativeTitleBar = navigator.userAgent.includes("Macintosh");
 
 const items = [
   { key: "tasks" as const, icon: List, label: "同步任务" },
@@ -80,6 +92,17 @@ function App() {
   const [syncEnabled, setSyncEnabled] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [logVersion, setLogVersion] = useState(0);
+  const logRefreshInterval = useLogStore((state) => state.refreshInterval);
+  const setLogRefreshInterval = useLogStore((state) => state.setRefreshInterval);
+  const refreshIntervalTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (refreshIntervalTimer.current !== null) {
+        window.clearTimeout(refreshIntervalTimer.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,12 +184,23 @@ function App() {
     setLogVersion((version) => version + 1);
   }
 
+  /** 延迟更新自动刷新间隔，避免菜单收起动画期间选中标记跳动。 */
+  function handleLogRefreshIntervalChange(value: string) {
+    if (refreshIntervalTimer.current !== null) {
+      window.clearTimeout(refreshIntervalTimer.current);
+    }
+    refreshIntervalTimer.current = window.setTimeout(() => {
+      setLogRefreshInterval(Number(value));
+      refreshIntervalTimer.current = null;
+    }, 300);
+  }
+
   return (
-    <SidebarProvider className="h-svh min-h-0 pt-8">
-      <TitleBar />
+    <SidebarProvider className={hasNativeTitleBar ? "h-svh min-h-0" : "h-svh min-h-0 pt-8"}>
+      {!hasNativeTitleBar && <TitleBar />}
       <Sidebar
         collapsible="icon"
-        className="top-8 h-[calc(100svh-2rem)]"
+        className={hasNativeTitleBar ? undefined : "top-8 h-[calc(100svh-2rem)]"}
       >
         <SidebarContent className="pt-2">
           <SidebarGroup>
@@ -210,7 +244,7 @@ function App() {
           />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className="h-[calc(100svh-2rem)] min-w-0 overflow-hidden bg-background">
+      <SidebarInset className={`min-w-0 overflow-hidden bg-background ${hasNativeTitleBar ? "h-svh" : "h-[calc(100svh-2rem)]"}`}>
         <SiteHeader
           title={titles[page]}
           actions={page === "tasks" ? (
@@ -226,10 +260,36 @@ function App() {
                 <Trash2 />
                 清空
               </Button>
-              <Button onClick={handleRefreshLogs}>
-                <RefreshCw />
-                刷新
-              </Button>
+              <div role="group" aria-label="日志刷新" className="inline-flex">
+                <Button className="rounded-r-none border-r-0" onClick={handleRefreshLogs}>
+                  <RefreshCw />
+                  刷新
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="icon"
+                      className="rounded-l-none border-l-0"
+                      aria-label="自动刷新间隔"
+                    >
+                      <Settings2 />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>自动刷新</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={String(logRefreshInterval)}
+                      onValueChange={handleLogRefreshIntervalChange}
+                    >
+                      {logRefreshIntervals.map((seconds) => (
+                        <DropdownMenuRadioItem key={seconds} value={String(seconds)}>
+                          {seconds}s
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
           ) : undefined}
         />

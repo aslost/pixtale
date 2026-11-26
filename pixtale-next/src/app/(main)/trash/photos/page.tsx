@@ -117,7 +117,7 @@ export default function Page() {
         loading: t("clearing"),
         success: t("cleared"),
         error: (error: unknown) => error instanceof Error ? error.message : t("clearFailed"),
-        duration: isMobile ? 2500 : 4000,
+        duration: isMobile ? 2000 : 4000,
       }
     )
   }

@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig } from "axios";
 import { toast } from "sonner";
+import { settingsService } from "../service/settings";
 import { userService } from "../service/user";
 import { useUserStore } from "../store/user";
 
@@ -15,8 +16,10 @@ export type RequestConfig = AxiosRequestConfig & {
   showError?: boolean;
 };
 
+const apiTimeout = 30_000;
+
 const request = axios.create({
-  timeout: 15_000,
+  timeout: apiTimeout,
   headers: {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -24,6 +27,13 @@ const request = axios.create({
 });
 
 request.interceptors.request.use(async (config) => {
+  // 上传接口使用设置里的超时，其余接口固定 30 秒。
+  config.timeout = apiTimeout;
+  if (config.url === "/api/photo/add") {
+    const settings = await settingsService.get();
+    config.timeout = settings.uploadTimeout * 1000;
+  }
+
   if (config.url === "/api/login") {
     return config;
   }

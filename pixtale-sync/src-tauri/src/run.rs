@@ -79,6 +79,7 @@ pub fn run() {
             file::sha1_file,
             upload::open_upload,
             upload::stream_upload,
+            upload::put_upload_image,
             file::open_directory,
             file::open_data_directory
         ])

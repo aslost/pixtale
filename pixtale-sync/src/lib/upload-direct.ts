@@ -2,7 +2,7 @@ import { getMediaType } from "./media";
 import { addDirect } from "../request/photo";
 import { getUploadUrl, type StorageUploadUrlFile } from "../request/storage";
 import type { UploadDerived } from "./upload-derived";
-import { streamUpload } from "./upload-stream";
+import { streamUpload, uploadImage } from "./upload-stream";
 import type { DirectoryFile } from "../service/file";
 
 // Edge 上的 S3 直传：先取三个临时地址，再上传原图、预览图和缩略图，最后保存记录。
@@ -94,48 +94,14 @@ function getPutErrorText(text: string): string {
   return xml.querySelector("Message")?.textContent?.trim() || value;
 }
 
-/** 按签名头把一个文件 PUT 到临时地址。 */
-function putObject(
+/** 通过 Rust 按签名头将派生图 PUT 到临时地址。 */
+async function putObject(
   target: StorageUploadUrlFile,
   body: Blob,
   signal: AbortSignal,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new DOMException("The operation was aborted", "AbortError"));
-      return;
-    }
-
-    const request = new XMLHttpRequest();
-    const onAbort = () => request.abort();
-    request.open("PUT", target.url);
-
-    for (const [name, value] of Object.entries(target.headers)) {
-      request.setRequestHeader(name, value);
-    }
-
-    request.onload = () => {
-      signal.removeEventListener("abort", onAbort);
-      if (request.status >= 200 && request.status < 300) {
-        resolve();
-        return;
-      }
-      reject(new Error(getPutErrorText(request.responseText)));
-    };
-    request.onerror = () => {
-      signal.removeEventListener("abort", onAbort);
-      reject(new Error("Upload failed"));
-    };
-    request.onabort = () => {
-      signal.removeEventListener("abort", onAbort);
-      reject(new DOMException("The operation was aborted", "AbortError"));
-    };
-    signal.addEventListener("abort", onAbort);
-    try {
-      request.send(body);
-    } catch (error) {
-      signal.removeEventListener("abort", onAbort);
-      reject(error);
-    }
-  });
+  const result = await uploadImage(target, body, signal);
+  if (result.status < 200 || result.status >= 300) {
+    throw new Error(getPutErrorText(result.body));
+  }
 }

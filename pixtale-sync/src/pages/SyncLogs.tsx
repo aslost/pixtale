@@ -149,6 +149,7 @@ export default function SyncLogs() {
   const pageSize = useLogStore((state) => state.pageSize);
   const filter = useLogStore((state) => state.filter);
   const search = useLogStore((state) => state.search);
+  const refreshInterval = useLogStore((state) => state.refreshInterval);
   const refresh = useLogStore((state) => state.refresh);
   const setPageIndex = useLogStore((state) => state.setPageIndex);
   const setPageSize = useLogStore((state) => state.setPageSize);
@@ -163,17 +164,27 @@ export default function SyncLogs() {
   });
 
   useEffect(() => {
+    let loading = false;
+
     /** 后台刷新当前条件下的同步日志。 */
     async function loadLogs() {
+      if (loading) {
+        return;
+      }
+      loading = true;
       try {
         await refresh();
       } catch (error) {
         console.error("读取同步日志失败", error);
+      } finally {
+        loading = false;
       }
     }
 
     void loadLogs();
-  }, [filter, pageIndex, pageSize, search, refresh]);
+    const timer = window.setInterval(loadLogs, refreshInterval * 1000);
+    return () => window.clearInterval(timer);
+  }, [filter, pageIndex, pageSize, search, refresh, refreshInterval]);
 
   /** 修改每页条数并返回第一页。 */
   function changePageSize(value: string) {

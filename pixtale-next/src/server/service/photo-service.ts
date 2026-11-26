@@ -25,7 +25,7 @@ import { type PageVo } from '@/server/entity/vo/common';
 import { type PhotoAddResultVo, type PhotoExistsVo, type PhotoNameSizeVo, type PhotoTakenDateVo, type PhotoTypeUsageVo, type PhotoVo } from '@/server/entity/vo/photo';
 import { type Storage } from '@/server/entity/storage';
 import { storageService } from '@/server/service/storage-service';
-import { buildContentDisposition, buildContentName, formatFileTimestamp, splitFileName } from '@/server/lib/file';
+import { buildContentDisposition, formatFileTimestamp, splitFileName } from '@/server/lib/file';
 import { albumService } from '@/server/service/album-service';
 import { settingService } from '@/server/service/setting-service';
 import { SettingSyncDeleteEnum } from '@/server/enums/setting-enum';
@@ -465,7 +465,7 @@ const photoService = {
       previewSize = images.previewBuffer.length;
       thumbnailSize = images.thumbnailBuffer.length;
 
-      const cacheMetadata = [['Cache-Control', 'private, max-age=604800']];
+      const cacheMetadata = [['Cache-Control', 'private, max-age=86400']];
       const uploads = [
         {
           key,
@@ -496,10 +496,6 @@ const photoService = {
         },
       ];
       await storage.put(uploads, storageId);
-      // 存储可能改写 key。Telegram 会把路径换成 file_id，入库时用改写后的值。
-      key = uploads[0].key;
-      preview = uploads[1].key;
-      thumbnail = uploads[2].key;
     }
 
     const now = new Date().toISOString();
@@ -855,26 +851,15 @@ const photoService = {
     const preview = this.getFileKey(files, FileTypeEnum.PREVIEW) ?? '';
     const thumbnail = this.getFileKey(files, FileTypeEnum.THUMBNAIL) ?? '';
 
-    const isTelegramProxy = fileStorage?.type === StorageTypeEnum.TELEGRAM && Boolean(domain);
-    let originalDisposition = '';
-    let previewDisposition = '';
-    let thumbnailDisposition = '';
-
-    if (isTelegramProxy) {
-      originalDisposition = buildContentName(photo.name);
-      previewDisposition = buildContentName(photo.name, '_preview.jpg');
-      thumbnailDisposition = buildContentName(photo.name, '_thumb.webp');
-    }
-
     return {
       ...photo,
       exif: exifRow?.exif ?? null,
       latitude: exifRow?.latitude ?? null,
       longitude: exifRow?.longitude ?? null,
       altitude: exifRow?.altitude ?? null,
-      key: isTelegramProxy ? `${toMediaUrl(key, domain)}&${originalDisposition}` : toMediaUrl(key, domain) ?? null,
-      preview: isTelegramProxy ? `${toMediaUrl(preview, domain)}&${previewDisposition}` : toMediaUrl(preview, domain) ?? null,
-      thumbnail: isTelegramProxy ? `${toMediaUrl(thumbnail, domain)}&${thumbnailDisposition}` : toMediaUrl(thumbnail, domain) ?? null,
+      key: toMediaUrl(key, domain) ?? null,
+      preview: toMediaUrl(preview, domain) ?? null,
+      thumbnail: toMediaUrl(thumbnail, domain) ?? null,
       storageName: fileStorage?.name ?? null,
       storageTypeDesc: fileStorage
         ? StorageTypeOptions.find((item) => item.value === fileStorage.type)?.label ?? null

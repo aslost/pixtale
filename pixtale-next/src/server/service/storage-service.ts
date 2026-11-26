@@ -33,10 +33,15 @@ function isSupportedStorageType(type: number): boolean {
   return Object.values(StorageTypeEnum).some((item) => item === type);
 }
 
-// 按运行环境和支持的类型过滤存储配置。
+// 按运行环境和支持的类型过滤存储配置。KV 只给头像用，不出现在列表里。
 function filterVisibleStorage<T extends { type: number }>(list: T[]): T[] {
-  const hiddenType = isEdgeRuntime() ? StorageTypeEnum.LOCAL : StorageTypeEnum.KV;
-  return list.filter((item) => item.type !== hiddenType && isSupportedStorageType(item.type));
+  return list.filter((item) => {
+    if (!isSupportedStorageType(item.type) || item.type === StorageTypeEnum.KV) {
+      return false;
+    }
+
+    return !(isEdgeRuntime() && item.type === StorageTypeEnum.LOCAL);
+  });
 }
 
 const storageService = {
@@ -234,7 +239,7 @@ const storageService = {
       throw new BizError('storage.nameRequired');
     }
 
-    if (!isSupportedStorageType(params.type)) {
+    if (!isSupportedStorageType(params.type) || params.type === StorageTypeEnum.KV) {
       throw new BizError('storage.typeRequired');
     }
 
@@ -248,8 +253,6 @@ const storageService = {
         endpoint: params.endpoint?.trim() || null,
         accessKey: params.accessKey?.trim() || null,
         secretKey: params.secretKey?.trim() || null,
-        tgToken: params.tgToken?.trim() || null,
-        tgChatId: params.tgChatId?.trim() || null,
         status: params.status ?? StorageStatusEnum.NORMAL
       })
       .where(eq(storageTab.storageId, params.storageId));
@@ -318,7 +321,7 @@ const storageService = {
     const preview = buildPreviewKey(userId, photoId);
     const thumbnail = buildThumbnailKey(userId, photoId);
     const type = params.type?.trim() || 'application/octet-stream';
-    const cacheMetadata = [['Cache-Control', 'private, max-age=604800']];
+    const cacheMetadata = [['Cache-Control', 'private, max-age=86400']];
     const files: StorageUploadObject[] = [
       {
         key,

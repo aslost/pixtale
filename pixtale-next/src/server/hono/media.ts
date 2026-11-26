@@ -104,7 +104,7 @@ media.get('*', async (c: Context, next: Next) => {
     const obj = await storage.get(photoKey, storageId, range);
     const disposition = getContentDisposition(photoFile.name, photoFile.type);
     const headers: Record<string, string> = {
-      'Cache-Control': 'private, max-age=604800',
+      'Cache-Control': 'private, max-age=86400',
       'Content-Length': String(obj.size)
     };
 

@@ -23,13 +23,6 @@ export function getMediaType(file: { name: string; type: string }): string {
     m4v: "video/mp4",
     mov: "video/quicktime",
     webm: "video/webm",
-    mkv: "video/x-matroska",
-    avi: "video/x-msvideo",
-    mpg: "video/mpeg",
-    mpeg: "video/mpeg",
-    "3gp": "video/3gpp",
-    mts: "video/mp2t",
-    m2ts: "video/mp2t",
   };
 
   return mediaTypes[extension] ?? (file.type || "application/octet-stream");

@@ -1,11 +1,13 @@
 import { invoke, Resource } from "@tauri-apps/api/core";
+import { settingsService } from "../service/settings";
 import { getMediaType } from "./media";
 import type { DirectoryFile } from "../service/file";
 
-// 从磁盘流式发送原件，使用 Tauri 资源取消请求。
+// 通过 Rust 上传原件和派生图，使用 Tauri 资源取消请求。
 
+type PutTarget = { url: string; headers: Record<string, string> };
 type UploadTarget =
-  | { kind: "put"; url: string; headers: Record<string, string> }
+  | ({ kind: "put" } & PutTarget)
   | {
       kind: "multipart";
       url: string;
@@ -24,6 +26,34 @@ export async function streamUpload(
   target: UploadTarget,
   signal: AbortSignal,
 ): Promise<UploadResponse> {
+  return invokeUpload("stream_upload", {
+    path,
+    name: file.name,
+    mime: getMediaType(file),
+    size: file.size,
+    target,
+  }, signal);
+}
+
+/** 通过 Rust 将内存中的派生图直传到对象存储。 */
+export async function uploadImage(
+  target: PutTarget,
+  image: Blob,
+  signal: AbortSignal,
+): Promise<UploadResponse> {
+  signal.throwIfAborted();
+  const content = await encodeUploadImage(image);
+  return invokeUpload("put_upload_image", { url: target.url, headers: target.headers, content }, signal);
+}
+
+/** 为原生上传统一配置超时并管理取消资源。 */
+async function invokeUpload(
+  command: "stream_upload" | "put_upload_image",
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<UploadResponse> {
+  signal.throwIfAborted();
+  const { uploadTimeout } = await settingsService.get();
   signal.throwIfAborted();
   const resource = new Resource(await invoke<number>("open_upload"));
   let closing: Promise<void> | undefined;
@@ -36,13 +66,10 @@ export async function streamUpload(
   signal.addEventListener("abort", close);
   try {
     signal.throwIfAborted();
-    const response = await invoke<UploadResponse>("stream_upload", {
+    const response = await invoke<UploadResponse>(command, {
+      ...args,
       rid: resource.rid,
-      path,
-      name: file.name,
-      mime: getMediaType(file),
-      size: file.size,
-      target,
+      timeoutSecs: uploadTimeout,
     });
     signal.throwIfAborted();
     return response;

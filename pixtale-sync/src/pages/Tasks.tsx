@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { RiFolderFill } from "@remixicon/react";
 import { invoke } from "@tauri-apps/api/core";
 import { MoreHorizontal, RefreshCw } from "lucide-react";
@@ -19,6 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu";
+import EditTaskModal from "../components/EditTaskModal";
 import { taskService, type Task } from "../service/task";
 import { useTaskStore } from "../store/task";
 
@@ -74,19 +75,21 @@ function formatSyncTime(value: string | null): string {
 export default function Tasks({ syncEnabled }: Props) {
   const items = useTaskStore((state) => state.items);
   const refresh = useTaskStore((state) => state.refresh);
+  // 正在修改存储的任务。
+  const [editing, setEditing] = useState<Task | null>(null);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   /** 删除指定同步目录并刷新列表。 */
-  async function deleteItem(id: number) {
+  async function deleteItem(id: string) {
     await taskService.remove(id);
     await refresh();
   }
 
   /** 将指定同步目录更新为最近置顶并刷新列表。 */
-  async function pinItem(id: number) {
+  async function pinItem(id: string) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await taskService.pin(id);
     await refresh();
@@ -160,6 +163,13 @@ export default function Tasks({ syncEnabled }: Props) {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      window.setTimeout(() => setEditing(item), 0);
+                    }}
+                  >
+                    修改
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => void pinItem(item.id)}>
                     置顶
                   </DropdownMenuItem>
@@ -200,6 +210,7 @@ export default function Tasks({ syncEnabled }: Props) {
           </CardContent>
         </Card>
       ))}
+      <EditTaskModal task={editing} onClose={() => setEditing(null)} />
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { File, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -12,16 +11,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/ui/select";
-import { settingsService, type Settings } from "../service/settings";
+import { maxUploadConcurrency, settingsService, type Settings } from "../service/settings";
 
-// 设置页：管理任务同步、日志保留和上传并发配置。
+// 设置页：管理任务同步、上传超时、日志保留和上传并发配置。
 
 const intervalOptions = [0, 3, 5, 10, 20, 30, 60, 120];
+const uploadTimeoutOptions = [60, 180, 300, 600];
 const logCountOptions = [0, 10000, 50000, 100000, 200000];
 
 /** 返回同步间隔的显示文本。 */
 function getIntervalLabel(value: number): string {
   return value === 0 ? "关闭" : `${value}分钟`;
+}
+
+/** 返回上传超时的显示文本。 */
+function getUploadTimeoutLabel(value: number): string {
+  return `${value / 60}分钟`;
 }
 
 /** 返回日志保留数量的显示文本。 */
@@ -63,6 +68,13 @@ export default function Settings() {
     setSettings((current) => current && { ...current, taskInterval });
   }
 
+  /** 修改并保存上传超时时间。 */
+  async function changeUploadTimeout(value: string) {
+    const uploadTimeout = Number(value);
+    await settingsService.updateUploadTimeout(uploadTimeout);
+    setSettings((current) => current && { ...current, uploadTimeout });
+  }
+
   /** 修改并保存日志最大保留数量。 */
   async function changeLogMaxCount(value: string) {
     const logMaxCount = Number(value);
@@ -82,7 +94,7 @@ export default function Settings() {
       return;
     }
 
-    const nextValue = Math.min(20, Math.max(1, parsed));
+    const nextValue = Math.min(maxUploadConcurrency, Math.max(1, parsed));
     setUploadConcurrency(String(nextValue));
     await settingsService.updateUploadConcurrency(nextValue);
     setSettings((current) =>
@@ -107,16 +119,6 @@ export default function Settings() {
     }
   }
 
-  /** 使用系统默认浏览器打开功能说明文档。 */
-  async function openGuide() {
-    try {
-      await openUrl("https://docs.022335.xyz/guide/sync.html");
-    } catch (error) {
-      console.error("打开文档失败", error);
-      toast.error("无法打开文档");;
-    }
-  }
-
   return (
     <div className="mx-auto w-full max-w-2xl divide-y rounded-md border">
       <div className="flex min-h-16 items-center justify-between gap-6 px-4 py-3">
@@ -124,7 +126,7 @@ export default function Settings() {
         <Input
           type="number"
           min={1}
-          max={20}
+          max={maxUploadConcurrency}
           step={1}
           value={uploadConcurrency}
           className="w-32"
@@ -156,6 +158,26 @@ export default function Settings() {
       </div>
 
       <div className="flex min-h-16 items-center justify-between gap-6 px-4 py-3">
+        <span className="text-sm font-medium">上传超时时间</span>
+        <Select
+          value={settings ? String(settings.uploadTimeout) : undefined}
+          disabled={!settings}
+          onValueChange={(value) => void changeUploadTimeout(value)}
+        >
+          <SelectTrigger className="w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {uploadTimeoutOptions.map((value) => (
+              <SelectItem key={value} value={String(value)}>
+                {getUploadTimeoutLabel(value)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex min-h-16 items-center justify-between gap-6 px-4 py-3">
         <span className="text-sm font-medium">日志保留数量</span>
         <Select
           value={settings ? String(settings.logMaxCount) : undefined}
@@ -180,14 +202,6 @@ export default function Settings() {
         <Button onClick={() => void openDataDirectory()}>
           <FolderOpen />
           打开目录
-        </Button>
-      </div>
-
-      <div className="flex min-h-16 items-center justify-between gap-6 px-4 py-3">
-        <span className="text-sm font-medium">功能说明</span>
-        <Button onClick={() => void openGuide()}>
-          <File />
-          查看文档
         </Button>
       </div>
     </div>

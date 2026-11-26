@@ -5,8 +5,6 @@ import { userService } from "../service/user";
 
 // 照片请求：上传单张照片到远端照片库。
 
-const uploadTimeout = 3 * 60 * 1000;
-
 export type PhotoAddResult = {
   duplicate: boolean;
   photo: unknown | null;
@@ -70,7 +68,6 @@ export function addDirect(
 ): Promise<PhotoAddResult> {
   return post<PhotoAddResult>("/api/photo/add", body, {
     signal,
-    timeout: uploadTimeout,
     showError: false,
   });
 }
