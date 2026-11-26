@@ -1,0 +1,173 @@
+name: Build Pixtale Sync
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build macOS Apple Silicon DMG
+    runs-on: macos-15
+
+    defaults:
+      run:
+        working-directory: pixtale-sync
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pixtale-sync/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build macOS DMG
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: pixtale-sync
+          args: --target aarch64-apple-darwin --bundles dmg
+
+      - name: Name DMG
+        id: dmg
+        shell: bash
+        run: |
+          bundle_dir=src-tauri/target/aarch64-apple-darwin/release/bundle/dmg
+          shopt -s nullglob
+          installers=("$bundle_dir"/*.dmg)
+          if [[ ${#installers[@]} -ne 1 ]]; then
+            echo "Expected one DMG, found ${#installers[@]}" >&2
+            exit 1
+          fi
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="v$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          fi
+          name="pixtale-sync-$version-aarch64.dmg"
+          mv "${installers[0]}" "$bundle_dir/$name"
+          echo "path=pixtale-sync/$bundle_dir/$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixtale-sync-macos-arm64
+          path: ${{ steps.dmg.outputs.path }}
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x64 NSIS installer
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: pixtale-sync
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pixtale-sync/pnpm-lock.yaml
+
+      - name: Setup Rust target
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows installer
+        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Name installer
+        id: installer
+        shell: pwsh
+        run: |
+          $bundleDir = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
+          $installers = @(Get-ChildItem -LiteralPath $bundleDir -Filter '*-setup.exe' -File)
+          if ($installers.Count -ne 1) {
+            throw "Expected one NSIS installer, found $($installers.Count)"
+          }
+
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $env:GITHUB_REF_NAME
+          } else {
+            'v' + (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          }
+          $name = "pixtale-sync-$version-x64-setup.exe"
+          Rename-Item -LiteralPath $installers[0].FullName -NewName $name
+          "path=pixtale-sync/$bundleDir/$name" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixtale-sync-windows-x64
+          path: ${{ steps.installer.outputs.path }}
+          if-no-files-found: error
+
+  release:
+    name: Publish installers
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download macOS installer
+        uses: actions/download-artifact@v4
+        with:
+          name: pixtale-sync-macos-arm64
+          path: installers
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: pixtale-sync-windows-x64
+          path: installers
+
+      - name: Publish installers to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          installers=(
+            "installers/pixtale-sync-$RELEASE_TAG-aarch64.dmg"
+            "installers/pixtale-sync-$RELEASE_TAG-x64-setup.exe"
+          )
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${installers[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${installers[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "$RELEASE_TAG" \
+              --generate-notes
+          fi
