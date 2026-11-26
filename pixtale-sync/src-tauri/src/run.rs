@@ -2,6 +2,8 @@
 mod file;
 #[path = "migrate/migrate.rs"]
 mod migrate;
+#[path = "lib/upload.rs"]
+mod upload;
 
 use tauri::{
     menu::{Menu, MenuItem},
@@ -59,6 +61,7 @@ pub fn run() {
             show_main_window(app);
         }))
         .setup(|app| {
+            app.manage(upload::create_client()?);
             migrate::initialize(app)?;
             setup_tray(app)?;
             Ok(())
@@ -74,6 +77,8 @@ pub fn run() {
             file::read_directory_files,
             file::read_file,
             file::sha1_file,
+            upload::open_upload,
+            upload::stream_upload,
             file::open_directory,
             file::open_data_directory
         ])

@@ -30,3 +30,7 @@ image = { version = "0.25.10", default-features = false }
 sqlx = { version = "0.8.0", default-features = false, features = ["sqlite", "runtime-tokio-rustls"] }
 anyhow = "1"
 sha1 = "0.10"
+base64 = "0.22"
+reqwest = { version = "0.13", default-features = false, features = ["http2", "multipart", "native-tls", "stream", "system-proxy"] }
+tokio = { version = "1", features = ["fs", "macros"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }

@@ -9,6 +9,7 @@ import { getRuntime, type ServerRuntime } from "../request/setting";
 import { getMediaType } from "../lib/media";
 import { createUploadDerived } from "../lib/upload-derived";
 import { uploadPhotoDirect } from "../lib/upload-direct";
+import { encodeUploadImage } from "../lib/upload-stream";
 import { useTaskStore } from "../store/task";
 import { taskService } from "./task";
 import { fileService, type DirectoryFile } from "./file";
@@ -167,14 +168,14 @@ function prepareEdgePhoto(path: string, file: DirectoryFile, signal: AbortSignal
       type: getMediaType({ name: file.name, type: "" }),
     });
     const derived = await createUploadDerived(photo, signal);
-    return { ...derived, sha1, photo };
+    return { ...derived, sha1 };
   });
   // 只保留队列完成状态，上一张图失败后仍可处理下一张。
   edgePreparation = result.then(() => {}, () => {});
   return result;
 }
 
-/** 读取本地文件并构造照片上传表单。Edge 附带本地生成的派生图。 */
+/** 准备流式表单的字段，Edge 附带本地生成的派生图。 */
 async function createPhotoForm(
   path: string,
   file: DirectoryFile,
@@ -182,39 +183,30 @@ async function createPhotoForm(
   albumId: string,
   runtime: ServerRuntime,
   signal: AbortSignal,
-): Promise<FormData> {
-  const form = new FormData();
-  form.append("lock", `${Date.now()}-${Math.random()}`);
-  form.append("albumId", albumId);
-  form.append("storageId", storageId);
-
-  if (runtime === "edge") {
-    const prepared = await prepareEdgePhoto(path, file, signal);
-    form.append("file", prepared.photo);
-    form.append("lastModified", String(prepared.photo.lastModified));
-    form.append("sha1", prepared.sha1);
-    form.append("preview", prepared.preview, "preview.jpg");
-    form.append("thumbnail", prepared.thumbnail, "thumbnail.webp");
-    form.append("hash1", prepared.hash1);
-    form.append("width", String(prepared.width));
-    form.append("height", String(prepared.height));
-    if (prepared.exif) {
-      form.append("exif", prepared.exif);
-    }
-    return form;
+) {
+  const fields: Record<string, string> = {
+    lock: `${Date.now()}-${Math.random()}`,
+    albumId,
+    storageId,
+    lastModified: String(file.modifiedAt),
+  };
+  if (runtime !== "edge") {
+    return { fields };
   }
 
-  const content = await invoke<ArrayBuffer>("read_file", {
-    path,
-    name: file.name,
-  });
-  const photo = new File([content], file.name, {
-    lastModified: file.modifiedAt,
-    type: getMediaType({ name: file.name, type: "" }),
-  });
-  form.append("file", photo);
-  form.append("lastModified", String(photo.lastModified));
-  return form;
+  const prepared = await prepareEdgePhoto(path, file, signal);
+  fields.sha1 = prepared.sha1;
+  fields.hash1 = prepared.hash1;
+  fields.width = String(prepared.width);
+  fields.height = String(prepared.height);
+  if (prepared.exif) {
+    fields.exif = prepared.exif;
+  }
+  const [preview, thumbnail] = await Promise.all([
+    encodeUploadImage(prepared.preview),
+    encodeUploadImage(prepared.thumbnail),
+  ]);
+  return { fields, preview, thumbnail };
 }
 
 /** 判断任务存储是否为 S3。Edge 下与网页端一样走直传。 */
@@ -225,14 +217,6 @@ async function isS3Storage(storageId: string): Promise<boolean> {
       storage.storageId === storageId &&
       storage.type === StorageTypeEnum.OBJECT_STORAGE,
   );
-}
-
-/** 上传文件失败时复用通用重试逻辑。 */
-async function uploadPhoto(
-  form: FormData,
-  signal: AbortSignal,
-): Promise<void> {
-  await retryRequest(() => addPhoto(form, signal), signal);
 }
 
 /** 按当前设置动态并发上传缺失文件。 */
@@ -269,6 +253,8 @@ async function uploadFiles(
           () =>
             uploadPhotoDirect({
               prepared,
+              file: item.file,
+              path: item.path,
               storageId: config.storageId,
               albumId,
               signal,
@@ -284,7 +270,7 @@ async function uploadFiles(
           runtime,
           signal,
         );
-        await uploadPhoto(form, signal);
+        await retryRequest(() => addPhoto(item.file, item.path, form, signal), signal);
       }
       await taskService.increaseProgress(taskId, item.file.size);
       await refresh();

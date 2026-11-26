@@ -173,7 +173,7 @@ pub fn read_directory_files(path: String) -> Result<Vec<FileMetadata>, String> {
 }
 
 /// 校验文件名后拼出目录内的普通文件路径。
-fn resolve_file_path(path: &str, name: &str) -> Result<std::path::PathBuf, String> {
+pub(super) fn resolve_file_path(path: &str, name: &str) -> Result<std::path::PathBuf, String> {
     if Path::new(name)
         .file_name()
         .and_then(|value| value.to_str())

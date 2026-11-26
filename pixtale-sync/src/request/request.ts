@@ -67,17 +67,22 @@ export async function post<T>(
   config?: RequestConfig,
 ): Promise<T> {
   const response = await request.post<ApiResponse<T>>(url, data, config);
-  if (response.data.code === 401) {
+  return readApiResponse(response.data, config?.showError !== false);
+}
+
+/** 统一处理 WebView 和原生上传返回的业务响应。 */
+export function readApiResponse<T>(data: ApiResponse<T>, showError: boolean): T {
+  if (data.code === 401) {
     useUserStore.getState().requestLogout();
   }
-  if (response.data.code !== 200) {
-    const detail = response.data.message || "请求失败";
-    if (config?.showError !== false) {
+  if (data.code !== 200) {
+    const detail = data.message || "请求失败";
+    if (showError) {
       toast.error(detail);
     }
     throw new Error(detail);
   }
-  return response.data.data as T;
+  return data.data as T;
 }
 
 /** 下载需要鉴权的二进制内容。 */
