@@ -3,7 +3,7 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from "react"
 import { CheckIcon, CircleAlertIcon, PlusIcon, RedoDot, SettingsIcon, Video } from "lucide-react"
 import { toast } from "sonner"
-import { sha1 } from "hash-wasm"
+import { createSHA1 } from "hash-wasm"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -195,9 +195,16 @@ interface PhotoUploadFooterProps {
 }
 
 // 在浏览器中计算待上传文件的 SHA-1 校验和。
-async function getFileChecksum(file: File) {
-  const buffer = await file.arrayBuffer()
-  return sha1(new Uint8Array(buffer))
+async function getFileChecksum(file: File, signal: AbortSignal) {
+  const hash = await createSHA1()
+  const chunkSize = 1024 * 1024
+  for (let offset = 0; offset < file.size; offset += chunkSize) {
+    signal.throwIfAborted()
+    const chunk = await file.slice(offset, offset + chunkSize).arrayBuffer()
+    hash.update(new Uint8Array(chunk))
+  }
+  signal.throwIfAborted()
+  return hash.digest()
 }
 
 // 从上传接口响应中提取错误提示，XML 优先读取 Message 标签。
@@ -344,7 +351,7 @@ export function PhotoUploadDialog() {
     )))
   }
 
-  // 暂停上传，仅中断 xhr，并重置排队/正在上传的照片。
+  // 暂停上传，取消准备阶段和网络请求，并重置照片状态。
   function pauseUpload() {
     pausedRef.current = true
     const abortingIds = new Set(abortMapRef.current.keys())
@@ -421,14 +428,17 @@ export function PhotoUploadDialog() {
     )))
 
     const item = previewsRef.current.find((p) => p.id === preview.id) ?? preview
+    const preparation = new AbortController()
+    abortMapRef.current.set(preview.id, () => preparation.abort())
 
     try {
-      const checksum = await getFileChecksum(item.file)
+      const checksum = await getFileChecksum(item.file, preparation.signal)
       const existsResult = await photoExists({
         checksum,
         name: item.file.name,
         albumId: item.albumId,
       }, { showErrorToast: false })
+      preparation.signal.throwIfAborted()
 
       if (existsResult.duplicate) {
         setPreviews(previewsRef.current.map((p) => (
@@ -447,14 +457,16 @@ export function PhotoUploadDialog() {
       // Edge 时在这张文件开始上传时出派生图；视频先用 mediabunny 抽帧。Node 直接上传由服务端处理。
       let derived
       try {
-        derived = await createUploadDerived(item.file)
+        derived = isEdgeRuntime() ? await createUploadDerived(item.file, preparation.signal) : null
       } catch {
+        preparation.signal.throwIfAborted()
         setPreviews(previewsRef.current.map((p) => (
           p.id === item.id ? { ...p, progress: 100, status: "failed" } : p
         )))
         return
       }
 
+      preparation.signal.throwIfAborted()
       if (pausedRef.current) {
         setPreviews(previewsRef.current.map((p) => (
           p.id === item.id ? { ...p, progress: 100, status: "new" } : p
