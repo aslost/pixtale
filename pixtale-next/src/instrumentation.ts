@@ -2,7 +2,7 @@ import { isEdgeRuntime } from '@/server/const/runtime'
 
 // 这个模块在 Next.js 服务启动时注册服务端定时任务。
 
-// 仅 Node 进程执行迁移和定时任务；vinext Worker 通过 GET /init 初始化。
+// Node 启动时先确认数据库已初始化，再注册定时任务。
 export async function register() {
   if (isEdgeRuntime() || process.env.NEXT_RUNTIME !== 'nodejs') {
     return

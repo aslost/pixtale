@@ -1,6 +1,8 @@
-import BizError from '@/server/error/biz-error';
+import { schema_version } from '@/server/const/global';
+import { type Setting } from '@/server/entity/setting';
 import { db } from '@/server/infra/db';
 import { migrate } from '@/server/infra/migrate';
+import { settingService } from '@/server/service/setting-service';
 import { storageService } from '@/server/service/storage-service';
 import { userService } from '@/server/service/user-service';
 
@@ -8,28 +10,25 @@ import { userService } from '@/server/service/user-service';
 
 const initService = {
 
-  // 本地 SQLite 建表并初始化管理员。
+  // Node 启动时初始化 SQLite 并刷新存储和设置缓存。
   async initNode(): Promise<void> {
     await migrate.sqlite(db);
+    await storageService.refreshStorageCache();
     await userService.init();
+    await settingService.refreshCache();
   },
 
-  // 校验 JWT 密钥后在 D1 建表并初始化管理员。
-  async initEdge(secret: string): Promise<void> {
-    const expected = process.env.JWT_SECRET;
-
-    if (!expected) {
-      throw new BizError('system.jwtSecretMissing');
-    }
-
-    if (!secret?.trim() || secret !== expected) {
-      throw new BizError('init.invalidSecret', 403);
+  // D1 缓存版本为空或不一致时执行初始化。
+  async initEdge(version?: number): Promise<Setting | null> {
+    if (version === schema_version) {
+      return null;
     }
 
     const { env } = await import('cloudflare:workers');
     await migrate.d1(env.DB);
     await storageService.refreshStorageCache();
     await userService.init();
+    return settingService.refreshCache();
   },
 };
 

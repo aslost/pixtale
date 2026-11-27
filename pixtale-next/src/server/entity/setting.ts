@@ -8,6 +8,7 @@ export const settingTab = sqliteTable('setting', {
 });
 
 export type Setting = {
+  schema_version: number; // 已完成初始化的数据库版本
   title: string; // 网站名称
   syncDelete: number; // 同步删除 1开启 2关闭
   clearLast: number; // 回收站照片多少天后自动清理

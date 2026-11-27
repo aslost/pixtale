@@ -4,10 +4,10 @@ import { SETTING_KEY } from '@/server/const/global'
 import { type Setting } from '@/server/entity/setting'
 import { SettingListStyleEnum, SettingPublicAlbumEnum, SettingSyncDeleteEnum } from '@/server/enums/setting-enum'
 
-// 这个模块负责 SQLite 和 D1 的建表与补列。
+// 这个模块负责初始化 SQLite 和 D1 的表结构与默认数据。
 
-// 系统设置默认值，仅用于建表种子数据。
-const settingDefaults: Setting = {
+// 建表时写入默认设置，初始化成功后再写入版本。
+const settingDefaults: Omit<Setting, 'schema_version'> = {
   title: 'Pixtale',
   syncDelete: SettingSyncDeleteEnum.ENABLE,
   clearLast: 7,
@@ -136,41 +136,22 @@ const createTableSqlList = [
     )`,
 ]
 
-const alterColumnSqlList = [
-  { table: 'user', column: 'sort', sql: 'ALTER TABLE user ADD COLUMN sort INTEGER NOT NULL DEFAULT 0' },
-  { table: 'photo', column: 'duration', sql: 'ALTER TABLE photo ADD COLUMN duration INTEGER' },
-]
-
 const migrate = {
 
-  // 在本地 SQLite 上执行建表和补列，已存在的表会自动跳过。
+  // 在本地 SQLite 中用事务创建表和索引，并写入默认数据。
   async sqlite(db: Database.Database): Promise<void> {
     const runBatch = db.transaction(() => {
       for (const sql of createTableSqlList) {
         db.exec(sql)
-      }
-
-      for (const item of alterColumnSqlList) {
-        const columns = db.prepare(`PRAGMA table_info(${item.table})`).all() as { name: string }[]
-        if (!columns.some((column) => column.name === item.column)) {
-          db.exec(item.sql)
-        }
       }
     })
 
     runBatch()
   },
 
-  // 在 D1 上执行建表和补列，已存在的表会自动跳过。
+  // 在 D1 中批量创建表和索引，并写入默认数据。
   async d1(db: AnyD1Database): Promise<void> {
     await db.batch(createTableSqlList.map((sql) => db.prepare(sql)))
-
-    for (const item of alterColumnSqlList) {
-      const { results } = await db.prepare(`PRAGMA table_info(${item.table})`).all<{ name: string }>()
-      if (!results.some((row) => row.name === item.column)) {
-        await db.prepare(item.sql).run()
-      }
-    }
   },
 }
 

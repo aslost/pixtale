@@ -77,7 +77,7 @@ async function security(c: Context, next: Next) {
 
   const path = c.req.path.replace(/^\/api/, '');
 
-  if (path.startsWith('/login') || path.startsWith('/logout') || path.startsWith('/init')) {
+  if (path.startsWith('/login') || path.startsWith('/logout')) {
     return next();
   }
 
