@@ -2,7 +2,7 @@ import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
 export default defineConfig({
   worker: defineWorker({
-    name: "pixtale",
+    name: process.env.WORKER_NAME || "pixtale",
     entrypoint: "./worker/index.ts",
     compatibilityDate: "2026-11-23",
     compatibilityFlags: ["nodejs_compat", "nodejs_compat_populate_process_env"],
@@ -23,9 +23,8 @@ export default defineConfig({
     ],
     env: {
       ASSETS: bindings.assets(),
-      // 部署时继承 Worker 上已有的 DB 和 KV 绑定。
-      DB: bindings.d1({}),
-      KV: bindings.kv({}),
+      DB: bindings.d1({ id: process.env.D1_DATABASE_ID || undefined }),
+      KV: bindings.kv({ id: process.env.KV_NAMESPACE_ID || undefined }),
       NEXT_PUBLIC_RUNTIME: bindings.text("edge"),
       JWT_SECRET: bindings.secret(),
       ADMIN: bindings.secret(),
