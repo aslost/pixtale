@@ -67,9 +67,9 @@ const dashboardService = {
     return { photoCount, videoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed };
   },
 
-  // 立即采集系统资源，并在每轮完成后安排下一次采集。Edge 与 Vercel 没有可持续采样的主机。
+  // 在 Node 环境立即采集系统资源，并在每轮完成后安排下一次采集。
   async startSystemUsageMonitor(): Promise<void> {
-    if (isEdgeRuntime() || process.env.VERCEL) {
+    if (isEdgeRuntime()) {
       return;
     }
 
@@ -137,27 +137,6 @@ const dashboardService = {
     };
   },
 
-  // 按缓存采样间隔生成 CPU 和内存均固定使用一半的历史数据。
-  generateSystemUsage(memoryTotal: number): DashboardSystemUsageVo {
-    const now = Date.now();
-    const usedBytes = memoryTotal / 2;
-    const cpuUsage: DashboardCpuUsageVo[] = [];
-    const memoryUsage: DashboardMemoryUsageVo[] = [];
-
-    for (let index = SYSTEM_USAGE_MAX_SIZE - 1; index >= 0; index--) {
-      const createTime = new Date(now - index * SYSTEM_USAGE_INTERVAL).toISOString();
-      cpuUsage.push({ usage: 50, createTime });
-      memoryUsage.push({ used: 50, usedBytes, createTime });
-    }
-
-    return {
-      cpuUsage,
-      memoryUsage,
-      currentCpuUsage: 50,
-      currentMemoryUsed: usedBytes,
-    };
-  },
-
   // 查询当前服务器 CPU、内存使用情况和系统信息。Edge 改为读取 Workers 分析，不采样宿主机。
   async getSystemInfo(): Promise<DashboardSystemInfoVo> {
     if (isEdgeRuntime()) {
@@ -180,19 +159,6 @@ const dashboardService = {
         operatingSystem: 'Cloudflare Workers',
         systemArchitecture: 'x64',
         metricSource: 'workers',
-      };
-    }
-
-    if (process.env.VERCEL) {
-      const info = await systemInfo.getInfo();
-
-      return {
-        ...this.generateSystemUsage(info.memoryTotal),
-        cpuCount: info.cpuCount,
-        memoryTotal: info.memoryTotal,
-        operatingSystem: info.operatingSystem,
-        systemArchitecture: info.architecture,
-        metricSource: 'host',
       };
     }
 

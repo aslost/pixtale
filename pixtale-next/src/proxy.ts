@@ -68,7 +68,7 @@ export async function proxy(req: NextRequest) {
   }
 
   const cookie = req.headers.get('cookie');
-  const { userId, uuid, type } = await getLoginInfo(cookie);
+  const { userId, uuid } = await getLoginInfo(cookie);
 
   if (!userId || !uuid) {
     if (isPublicPath(pathname)) {
@@ -81,10 +81,7 @@ export async function proxy(req: NextRequest) {
     return clearLoginCookies(NextResponse.rewrite(loginUrl));
   }
 
-  // Vercel 使用签名 JWT 中的身份与角色，其他环境仍校验缓存会话。
-  const authInfo = process.env.VERCEL
-    ? { userId, type: type!, uuidList: [uuid] }
-    : await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
+  const authInfo = await cache.get<AuthInfo>(AUTH_CACHE_KEY + userId);
 
   if (!authInfo || !authInfo.uuidList.includes(uuid)) {
     if (isPublicPath(pathname)) {

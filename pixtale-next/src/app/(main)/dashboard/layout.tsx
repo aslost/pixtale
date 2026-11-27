@@ -23,7 +23,7 @@ export default async function DashboardLayout({ children }: DashboardLayoutProps
 
   return (
     <DashboardProvider
-      realtimeEnabled={!isEdgeRuntime() && !process.env.VERCEL}
+      realtimeEnabled={!isEdgeRuntime()}
       initialSystemInfo={systemInfo}
       initialDashboardSummary={dashboardSummary}
     >
