@@ -7,14 +7,14 @@
         <a href="https://022335.xyz">在线演示</a> · <a href="https://pixtale.aslost.com">部署文档</a> ·
         <a href="README_EN.md">English</a> | 简体中文
     </p>
-    <img alt="Next.js" src="https://img.shields.io/badge/next.js-16-white?labelColor=black&logo=nextdotjs&logoColor=white&style=flat-square">
+    <img alt="Cloudflare online" src="https://img.shields.io/badge/Cloudflare-online-F38020?labelColor=black&logo=cloudflare&logoColor=white&style=flat-square">
     <img alt="Docker" src="https://img.shields.io/badge/docker-ready-2496ED?labelColor=black&logo=docker&logoColor=white&style=flat-square">
     <img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue?labelColor=black&style=flat-square">
 </div>
 
 ## 💡 前言
 
-**Pixtale** 是一个自托管的云端存储相册应用，支持 **本地、S3、Telegram** 等方式作为存储空间
+**Pixtale** 是一个自托管的云端存储相册应用，使用 **本地、对象存储** 等方式作为存储空间，配合本项目的同步工具可自动将电脑照片同步至云端，支持 **Cloudflare Workers** 和 **Docker** 部署
 
 ## 💻 项目预览
 
@@ -29,25 +29,11 @@
   </tr>
 </table>
 
-## 🐋 Docker部署
-
-```yaml
-docker run -d \
-  --name pixtale \
-  -p 8082:8082 \
-  -v /home/pixtale/data:/app/data \
-  -e ADMIN=admin \
-  -e PASSWORD=123456 \
-  -e JWT_SECRET=abc \
-  aslost/pixtale:latest
-```
-将`ADMIN` `PASSWORD` `JWT_SECRET` 变量替换为自己的并执行， 浏览器访问`ip:8082`
-
-更多详细部署及使用教程见 [部署文档](https://pixtale.aslost.com)
-
 ## ✨ 功能
 
 - **🖼️ 瀑布流列表**：瀑布流无限滚动，采用游标分页+虚拟滚动优化性能
+
+- **🔄 自动同步**：配合本项目的 [Pixtale Sync](https://github.com/pixtalelab/pixtale/releases)，可自同步至云端
 
 - **🌄 缩略图优化**：生成缩略图和高清图，优化在弱网环境下的体验
 
@@ -55,7 +41,7 @@ docker run -d \
 
 - **💻 响应式设计**：响应式布局自动适配PC和大部分手机端浏览器
 
-- **☁️ 聚合存储**：支持本地、 Telegram、 S3等方式聚合存储
+- **☁️ 聚合存储**：支持使用本地、 对象存储等方式聚合存储
 
 - **👥 多用户**：支持添加不同用户，提供多用户使用支持与管理
 
