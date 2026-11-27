@@ -32,6 +32,7 @@ interface VipsApi {
 
 type VipsFactory = (options: {
   locateFile: (file: string) => string;
+  dynamicLibraries: string[];
   mainScriptUrlOrBlob: string;
 }) => Promise<VipsApi>;
 
@@ -46,6 +47,7 @@ async function initVips() {
     const vips = await Vips({
       // Blob URL 无法作为 WASM 文件的基准路径，继续从应用资源目录读取。
       locateFile: (file: string) => `/wasm/${file}`,
+      dynamicLibraries: [],
       mainScriptUrlOrBlob: scriptUrl,
     });
     // 文件之间没有可复用的出图操作，关闭缓存以释放对上一张图的引用。

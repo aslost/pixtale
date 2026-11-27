@@ -13,7 +13,6 @@ export function getMediaType(file: { name: string; type: string }): string {
     png: "image/png",
     webp: "image/webp",
     gif: "image/gif",
-    avif: "image/avif",
     tif: "image/tiff",
     tiff: "image/tiff",
     heic: "image/heic",

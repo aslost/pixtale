@@ -7,7 +7,7 @@ use tauri_plugin_opener::OpenerExt;
 // 同步目录扫描命令，只读取指定目录的当前层文件。
 
 const IMAGE_EXTENSIONS: &[&str] = &[
-    "jpg", "jpeg", "png", "webp", "gif", "avif", "jfif", "heic", "heif", "hif",
+    "jpg", "jpeg", "png", "webp", "gif", "jfif", "heic", "heif", "hif",
 ];
 const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "webm"];
 const HEIC_EXTENSIONS: &[&str] = &["heic", "heif", "hif"];

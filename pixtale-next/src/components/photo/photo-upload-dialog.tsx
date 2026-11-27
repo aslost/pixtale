@@ -92,7 +92,7 @@ const STATUS_ICON = {
   skipped: RedoDot,
 } as const
 
-const UPLOAD_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "avif", "jfif", "heic", "heif", "hif"])
+const UPLOAD_IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "jfif", "heic", "heif", "hif"])
 const UPLOAD_VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm"])
 
 // 判断文件能否加入上传列表。图片扩展名与同步端一致，视频只收 mp4、m4v、mov、webm。
@@ -923,7 +923,7 @@ function PhotoUploadFooter({
       <input
         ref={fileInputRef}
         type="file"
-        accept={isMobile ? undefined : ".jpg,.jpeg,.png,.webp,.gif,.avif,.jfif,.heic,.heif,.hif,.mp4,.m4v,.mov,.webm"}
+        accept={isMobile ? undefined : ".jpg,.jpeg,.png,.webp,.gif,.jfif,.heic,.heif,.hif,.mp4,.m4v,.mov,.webm"}
         multiple
         className="hidden"
         onChange={onFileChange}
