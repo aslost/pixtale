@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl"
 import { useController } from "yet-another-react-lightbox"
 
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { type PhotoVo } from "@/server/entity/vo/photo"
 import { usePhotoStore } from "@/store/photo-store"
 
@@ -27,6 +28,7 @@ export function PhotoContextMenu({
   onOpen,
 }: PhotoContextMenuProps) {
   const t = useTranslations("photos.viewer")
+  const isMobile = useIsMobile() // 移动端优先在触点左侧定位。
   // 菜单挂到查看器内部，全屏时仍然可见。
   const { containerRef } = useController()
   // container 保存打开菜单时的查看器挂载节点。
@@ -66,6 +68,7 @@ export function PhotoContextMenu({
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent
         container={container}
+        side={isMobile ? "left" : "right"}
         onKeyDown={stopViewerEvent}
         onPointerDown={stopViewerEvent}
         onPointerUp={stopViewerEvent}

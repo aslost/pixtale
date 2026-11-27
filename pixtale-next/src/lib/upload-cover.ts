@@ -13,9 +13,18 @@ function abortError() {
   return new DOMException("The operation was aborted.", "AbortError")
 }
 
-// 手机硬解码一次只开一路，电脑同时处理四路。
+// HTTPS 环境使用 mediabunny 截帧。
+function usesMediabunny() {
+  return location.protocol === "https:"
+}
+
+// 桌面允许四路截帧，移动端 mediabunny 两路、原生视频一路。
 function videoCoverLimit() {
-  return window.innerWidth < 768 ? 1 : VIDEO_COVER_CONCURRENCY
+  if (window.innerWidth >= 768) {
+    return VIDEO_COVER_CONCURRENCY
+  }
+
+  return usesMediabunny() ? 2 : 1
 }
 
 // 有空位就启动下一路封面任务。
@@ -199,11 +208,11 @@ async function createMediabunnyCover(file: File, signal?: AbortSignal): Promise<
 
 // 从视频约 0.1 秒截取一帧。HTTPS 用 mediabunny，其它环境播放后跳转读取。
 function createVideoCover(file: File, signal?: AbortSignal): Promise<ImageBitmap | null> {
-  if (location.protocol === "https:") {
+  if (usesMediabunny()) {
     return enqueueVideoCover(() => createMediabunnyCover(file, signal), signal)
   }
 
-  // 排队阶段也要接收取消信号，避免离屏任务重新占用手机唯一的解码名额。
+  // 排队阶段也要接收取消信号，避免离屏任务占用原生视频的解码名额。
   return enqueueVideoCover(() => new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const video = document.createElement("video")

@@ -11,6 +11,8 @@ interface VipsImage {
   bands: number
   resize: (scale: number) => VipsImage
   autorot: () => VipsImage
+  extractBand: (band: number, options: { n: number }) => VipsImage
+  copy: (options: { interpretation: "srgb" }) => VipsImage
   addalpha: () => VipsImage
   bandjoin: (bands: VipsImage[]) => VipsImage
   writeToMemory: () => ArrayBufferLike
@@ -23,6 +25,7 @@ interface VipsApi {
   Cache: { max: number }
   Image: {
     newFromBuffer: (input: Uint8Array) => VipsImage
+    newFromMemory: (input: Uint8Array, width: number, height: number, bands: number, format: "uchar") => VipsImage
   }
 }
 
@@ -103,21 +106,24 @@ function toBlob(bytes: Uint8Array, type: string) {
   return new Blob([bytes.slice()], { type })
 }
 
-// 把首帧 canvas 转成 JPEG Blob。
-async function canvasToJpeg(canvas: HTMLCanvasElement | OffscreenCanvas) {
-  if (canvas instanceof OffscreenCanvas) {
-    return canvas.convertToBlob({ type: "image/jpeg", quality: 0.95 })
+// 读取首帧的 RGBA 像素，交给 wasm-vips 处理。
+function readFramePixels(canvas: HTMLCanvasElement | OffscreenCanvas) {
+  const context = canvas.getContext("2d")
+  if (!context) {
+    throw new Error("canvas")
   }
 
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) {
-        resolve(blob)
-        return
-      }
-      reject(new Error("blob"))
-    }, "image/jpeg", 0.95)
-  })
+  return context.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+// 导入不透明视频帧，保留 RGB 通道并标记 Canvas 的 sRGB 色彩空间。
+function createVideoImage(vips: VipsApi, { data, width, height }: ImageData, handles: Set<VipsImage>) {
+  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  const rgba = vips.Image.newFromMemory(bytes, width, height, 4, "uchar")
+  handles.add(rgba)
+  const rgb = rgba.extractBand(0, { n: 3 })
+  handles.add(rgb)
+  return rgb.copy({ interpretation: "srgb" })
 }
 
 // 把时长写入 EXIF JSON，供后端跳过 FFmpeg 读时长。
@@ -134,7 +140,7 @@ function withDuration(exif: string | null, duration: number | null) {
   return JSON.stringify(data)
 }
 
-// 用 mediabunny 抽出视频首帧 JPEG，并读取时长。
+// 用 mediabunny 读取视频首帧像素和时长。
 async function readVideoCover(file: File) {
   const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import("mediabunny")
   const input = new Input({
@@ -152,14 +158,13 @@ async function readVideoCover(file: File) {
       track.getFirstTimestamp(),
       track.computeDurationOrNull(),
     ])
-    const frame = await new CanvasSink(track).getCanvas(timestamp)
+    const frame = await new CanvasSink(track, { alpha: false }).getCanvas(timestamp)
     if (!frame) {
       throw new Error("frame")
     }
 
-    const blob = await canvasToJpeg(frame.canvas)
     return {
-      bytes: new Uint8Array(await blob.arrayBuffer()),
+      pixels: readFramePixels(frame.canvas),
       duration: duration != null && Number.isFinite(duration) ? Math.round(duration) : null,
     }
   } finally {
@@ -202,7 +207,9 @@ async function createUploadDerived(file: File): Promise<UploadDerived> {
       toVipsInput(file),
     ])
     const vips = await getVips()
-    const image = vips.Image.newFromBuffer(source.bytes)
+    const image = "pixels" in source
+      ? createVideoImage(vips, source.pixels, handles)
+      : vips.Image.newFromBuffer(source.bytes)
     handles.add(image)
     const rotated = image.autorot()
     handles.add(rotated)
