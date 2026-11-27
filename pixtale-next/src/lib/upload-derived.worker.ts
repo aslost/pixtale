@@ -29,7 +29,10 @@ interface VipsApi {
   }
 }
 
-type VipsFactory = (options: { locateFile: (file: string) => string }) => Promise<VipsApi>
+type VipsFactory = (options: {
+  locateFile: (file: string) => string
+  dynamicLibraries: string[]
+}) => Promise<VipsApi>
 
 let vipsPromise: Promise<VipsApi> | null = null
 
@@ -51,6 +54,7 @@ async function getVips() {
     const Vips = await loadVipsFactory()
     vipsPromise = Vips({
       locateFile: (file: string) => `/wasm/${file}`,
+      dynamicLibraries: [],
     }).then((vips) => {
       // 各张图的出图操作无需跨文件缓存。
       vips.Cache.max = 0
