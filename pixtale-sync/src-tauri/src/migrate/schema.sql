@@ -19,11 +19,14 @@ CREATE TABLE IF NOT EXISTS task (
     name TEXT NOT NULL DEFAULT '',
     path TEXT NOT NULL,
     storage_id TEXT NOT NULL DEFAULT '',
+    media_type INTEGER NOT NULL DEFAULT 0,
+    min_size_mb INTEGER NOT NULL DEFAULT 0 CHECK (min_size_mb >= 0),
+    max_size_mb INTEGER NOT NULL DEFAULT 0 CHECK (max_size_mb >= 0),
     item_count INTEGER NOT NULL DEFAULT 0,
     item_size INTEGER NOT NULL DEFAULT 0,
     completed_count INTEGER NOT NULL DEFAULT 0,
     completed_size INTEGER NOT NULL DEFAULT 0,
-    task_status INTEGER NOT NULL DEFAULT 1 CHECK (task_status IN (1, 2)),
+    task_status INTEGER NOT NULL DEFAULT 1,
     last_sync_at TEXT,
     sort_at INTEGER,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
@@ -35,7 +38,7 @@ CREATE TABLE IF NOT EXISTS log (
     path TEXT NOT NULL,
     task_name TEXT NOT NULL DEFAULT '',
     event_name TEXT NOT NULL DEFAULT '',
-    status INTEGER NOT NULL CHECK (status IN (1, 2, 3)),
+    status INTEGER NOT NULL DEFAULT 1,
     message TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -45,8 +48,8 @@ CREATE TABLE IF NOT EXISTS settings (
     task_interval INTEGER NOT NULL DEFAULT 10,
     upload_timeout INTEGER NOT NULL DEFAULT 300 CHECK (upload_timeout > 0),
     log_max_count INTEGER NOT NULL DEFAULT 10000,
-    task_status INTEGER NOT NULL DEFAULT 2 CHECK (task_status IN (1, 2)),
-    upload_concurrency INTEGER NOT NULL DEFAULT 1 CHECK (upload_concurrency BETWEEN 1 AND 20),
+    task_status INTEGER NOT NULL DEFAULT 2,
+    upload_concurrency INTEGER NOT NULL DEFAULT 1,
     last_sync_at TEXT,
     schema_version INTEGER NOT NULL DEFAULT 0
 );

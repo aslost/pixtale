@@ -71,6 +71,25 @@ function formatSyncTime(value: string | null): string {
   return `${month}/${day} ${hour}:${minute}`;
 }
 
+/** 生成任务类型和文件大小限制的辅助标签。 */
+function getTaskOptionsLabel(
+  item: Pick<Task, "mediaType" | "minSizeMb" | "maxSizeMb">,
+): string {
+  const mediaLabel =
+    item.mediaType === 1 ? "照片" : item.mediaType === 2 ? "视频" : "";
+  const hasMinSize = item.minSizeMb > 0;
+  const hasMaxSize = item.maxSizeMb > 0;
+  const sizeLabel = hasMinSize && hasMaxSize
+    ? `${item.minSizeMb} ~ ${item.maxSizeMb}MB`
+    : hasMinSize
+      ? `≥ ${item.minSizeMb}MB`
+      : hasMaxSize
+        ? `≤ ${item.maxSizeMb}MB`
+        : "";
+  const labels = [mediaLabel, sizeLabel].filter(Boolean);
+  return labels.length > 0 ? `（${labels.join(" ")}）` : "";
+}
+
 /** 同步任务页。 */
 export default function Tasks({ syncEnabled }: Props) {
   const items = useTaskStore((state) => state.items);
@@ -124,8 +143,15 @@ export default function Tasks({ syncEnabled }: Props) {
                 ) : null}
               </button>
               <div className="min-w-0 flex-1">
-                <CardTitle className="truncate">
-                  {item.name || item.path}
+                <CardTitle className="flex min-w-0 items-baseline">
+                  <span className="min-w-0 truncate">
+                    {item.name || item.path}
+                  </span>
+                  {getTaskOptionsLabel(item) ? (
+                    <span className="shrink-0 text-sm font-normal text-muted-foreground">
+                      {getTaskOptionsLabel(item)}
+                    </span>
+                  ) : null}
                 </CardTitle>
                 <CardDescription className="truncate">
                   <span className="truncate">

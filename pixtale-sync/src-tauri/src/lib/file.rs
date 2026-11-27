@@ -108,9 +108,23 @@ pub fn read_subdirectories(path: String) -> Result<Vec<DirectoryMetadata>, Strin
     })
 }
 
-/// 读取当前目录中的全部文件元数据。
+/// 按任务媒体类型和最大文件大小读取当前目录的文件元数据。
 #[tauri::command]
-pub fn read_directory_files(path: String) -> Result<Vec<FileMetadata>, String> {
+pub fn read_directory_files(
+    path: String,
+    media_type: i64,
+    min_size_mb: u64,
+    max_size_mb: u64,
+) -> Result<Vec<FileMetadata>, String> {
+    if !matches!(media_type, 0..=2) {
+        return Err("媒体类型无效".to_string());
+    }
+    if min_size_mb > 0 && max_size_mb > 0 && min_size_mb > max_size_mb {
+        return Err("最小文件不能大于最大文件".to_string());
+    }
+
+    let min_size_bytes = min_size_mb.saturating_mul(1024 * 1024);
+    let max_size_bytes = max_size_mb.saturating_mul(1024 * 1024);
     let entries = fs::read_dir(&path).map_err(|error| format!("无法读取目录 {path}: {error}"))?;
     let mut files = Vec::new();
 
@@ -137,6 +151,16 @@ pub fn read_directory_files(path: String) -> Result<Vec<FileMetadata>, String> {
         if !IMAGE_EXTENSIONS.contains(&extension.as_str())
             && !VIDEO_EXTENSIONS.contains(&extension.as_str())
         {
+            continue;
+        }
+
+        if !is_included_by_task_options(
+            media_type,
+            min_size_bytes,
+            max_size_bytes,
+            &extension,
+            metadata.len(),
+        ) {
             continue;
         }
 
@@ -168,6 +192,49 @@ pub fn read_directory_files(path: String) -> Result<Vec<FileMetadata>, String> {
     }
 
     Ok(files)
+}
+
+/// 判断文件扩展名、媒体筛选和最大大小是否匹配任务设置。
+fn is_included_by_task_options(
+    media_type: i64,
+    min_size_bytes: u64,
+    max_size_bytes: u64,
+    extension: &str,
+    size: u64,
+) -> bool {
+    let is_photo = IMAGE_EXTENSIONS.contains(&extension);
+    let is_video = VIDEO_EXTENSIONS.contains(&extension);
+    (min_size_bytes == 0 || size >= min_size_bytes)
+        && (max_size_bytes == 0 || size <= max_size_bytes)
+        && match media_type {
+            0 => is_photo || is_video,
+            1 => is_photo,
+            2 => is_video,
+            _ => false,
+        }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 验证媒体类型和最大文件大小会一起限制扫描结果。
+    #[test]
+    fn filters_files_by_media_type_and_size() {
+        let max_size_bytes = 5 * 1024 * 1024 * 1024;
+        let min_size_bytes = 100;
+        let file_size = 1024;
+
+        assert!(is_included_by_task_options(0, min_size_bytes, max_size_bytes, "jpg", file_size));
+        assert!(is_included_by_task_options(0, min_size_bytes, max_size_bytes, "mp4", file_size));
+        assert!(is_included_by_task_options(1, min_size_bytes, max_size_bytes, "jpg", file_size));
+        assert!(!is_included_by_task_options(1, min_size_bytes, max_size_bytes, "mp4", file_size));
+        assert!(is_included_by_task_options(2, min_size_bytes, max_size_bytes, "mp4", file_size));
+        assert!(!is_included_by_task_options(2, min_size_bytes, max_size_bytes, "jpg", file_size));
+        assert!(!is_included_by_task_options(0, min_size_bytes, max_size_bytes, "mp4", max_size_bytes + 1));
+        assert!(!is_included_by_task_options(0, min_size_bytes + file_size, 0, "jpg", file_size));
+        assert!(is_included_by_task_options(0, 0, 0, "jpg", u64::MAX));
+    }
 }
 
 /// 校验文件名后拼出目录内的普通文件路径。

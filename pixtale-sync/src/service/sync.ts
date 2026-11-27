@@ -38,6 +38,11 @@ let syncPromise: Promise<void> | null = null;
 let edgePreparation = Promise.resolve();
 
 const syncService = {
+  /** 判断同步流程是否正在运行。 */
+  isRunning(): boolean {
+    return syncPromise !== null;
+  },
+
   /** 开始一次同步，同一时间只允许一个同步流程运行。 */
   sync(): Promise<void> {
     if (syncPromise) {
@@ -354,6 +359,9 @@ async function runDirectories(
       const scannedDirectories = await fileService.scan(
         directory.path,
         directory.name,
+        directory.mediaType,
+        directory.minSizeMb,
+        directory.maxSizeMb,
       ).catch(
         /** 目录读取失败时清零总量和完成进度并记录日志，随后跳过当前任务。 */
         async (error: unknown) => {
@@ -540,7 +548,7 @@ async function readRuntime(signal: AbortSignal): Promise<ServerRuntime> {
     if (!signal.aborted) {
       const user = await userService.get();
       await logService.add(
-        "",
+        "准备同步",
         "读取运行时",
         user?.endpoint ?? "",
         LogStatusEnum.FAILURE,

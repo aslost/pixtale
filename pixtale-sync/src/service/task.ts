@@ -12,6 +12,9 @@ export type Task = {
   path: string;
   storageId: string;
   storageName: string;
+  mediaType: TaskMediaType;
+  minSizeMb: number;
+  maxSizeMb: number;
   itemCount: number;
   itemSize: number;
   completedCount: number;
@@ -21,6 +24,26 @@ export type Task = {
   sortAt: number | null;
   createdAt: string;
 };
+
+export type TaskMediaType = 0 | 1 | 2;
+
+export const DEFAULT_TASK_MEDIA_TYPE: TaskMediaType = 0;
+export const DEFAULT_TASK_MIN_SIZE_MB = 0;
+export const DEFAULT_TASK_MAX_SIZE_MB = 0;
+
+/** 将负数或非有限文件大小归一为无限制值 0。 */
+export function normalizeTaskSizeMb(sizeMb: number): number {
+  return Number.isFinite(sizeMb) && sizeMb > 0 ? sizeMb : 0;
+}
+
+/** 验证非零的最小和最大文件大小范围。 */
+export function isValidTaskSizeRange(minSizeMb: number, maxSizeMb: number): boolean {
+  return Number.isSafeInteger(minSizeMb)
+    && Number.isSafeInteger(maxSizeMb)
+    && minSizeMb >= 0
+    && maxSizeMb >= 0
+    && (minSizeMb === 0 || maxSizeMb === 0 || minSizeMb <= maxSizeMb);
+}
 
 const taskService = {
   /** 查询指定用户的全部同步任务。 */
@@ -36,6 +59,9 @@ const taskService = {
               task.name, task.path,
               task.storage_id AS storageId,
               COALESCE(storage.name, '') AS storageName,
+              task.media_type AS mediaType,
+              task.min_size_mb AS minSizeMb,
+              task.max_size_mb AS maxSizeMb,
               task.item_count AS itemCount,
               task.item_size AS itemSize,
               task.completed_count AS completedCount,
@@ -59,40 +85,51 @@ const taskService = {
     }
   },
 
-  /** 判断指定用户的本地路径是否已经被其他同步任务使用。 */
-  async exists(path: string, userId: string): Promise<boolean> {
-    const db = await getDb();
-    const normalized = path.trim().replace(/[\\/]+$/, "");
-    const rows = await db.select<Array<{ total: number }>>(
-      `SELECT COUNT(*) AS total
-     FROM task
-     WHERE user_id = $1
-       AND LOWER(RTRIM(path, '\\/')) = LOWER($2)`,
-      [userId, normalized],
-    );
-    return (rows[0]?.total ?? 0) > 0;
-  },
-
   /** 新增一条同步任务。 */
   async add(
     path: string,
     storageId: string,
     userId: string,
+    mediaType: TaskMediaType,
+    minSizeMb: number,
+    maxSizeMb: number,
   ): Promise<void> {
+    const normalizedMinSizeMb = normalizeTaskSizeMb(minSizeMb);
+    const normalizedMaxSizeMb = normalizeTaskSizeMb(maxSizeMb);
+    if (!isValidTaskSizeRange(normalizedMinSizeMb, normalizedMaxSizeMb)) {
+      throw new Error("最小文件不能大于最大文件");
+    }
+
     const db = await getDb();
     const taskName = getTaskName(path);
     const taskId = crypto.randomUUID();
     await db.execute(
       `INSERT INTO task (
-       id, user_id, name, path, storage_id, item_count, item_size,
-       completed_count, completed_size
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0)`,
-      [taskId, userId, taskName, path, storageId, 0, 0],
+       id, user_id, name, path, storage_id, media_type, min_size_mb, max_size_mb,
+       item_count, item_size, completed_count, completed_size
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 0, 0, 0)`,
+      [
+        taskId,
+        userId,
+        taskName,
+        path,
+        storageId,
+        mediaType,
+        normalizedMinSizeMb,
+        normalizedMaxSizeMb,
+      ],
     );
     void useTaskStore.getState().refresh();
 
     // 后台扫描新任务，完成后回写文件数量和总大小。
-    void fileService.scan(path, taskName)
+    void fileService
+      .scan(
+        path,
+        taskName,
+        mediaType,
+        normalizedMinSizeMb,
+        normalizedMaxSizeMb,
+      )
       .then(async (directories) => {
         const files = directories.flatMap((directory) => directory.files);
         const itemSize = files.reduce((total, file) => total + file.size, 0);
@@ -104,13 +141,47 @@ const taskService = {
       });
   },
 
-  /** 修改任务使用的存储空间。 */
-  async updateStorage(id: string, storageId: string): Promise<void> {
+  /** 保存任务存储、媒体类型及最小和最大文件大小。 */
+  async updateOptions(
+    id: string,
+    storageId: string,
+    mediaType: TaskMediaType,
+    minSizeMb: number,
+    maxSizeMb: number,
+  ): Promise<void> {
+    const normalizedMinSizeMb = normalizeTaskSizeMb(minSizeMb);
+    const normalizedMaxSizeMb = normalizeTaskSizeMb(maxSizeMb);
+    if (!isValidTaskSizeRange(normalizedMinSizeMb, normalizedMaxSizeMb)) {
+      throw new Error("最小文件不能大于最大文件");
+    }
+
     const db = await getDb();
-    await db.execute("UPDATE task SET storage_id = $1 WHERE id = $2", [
-      storageId,
-      id,
-    ]);
+    await db.execute(
+      "UPDATE task SET storage_id = $1, media_type = $2, min_size_mb = $3, max_size_mb = $4 WHERE id = $5",
+      [
+        storageId,
+        mediaType,
+        normalizedMinSizeMb,
+        normalizedMaxSizeMb,
+        id,
+      ],
+    );
+  },
+
+  /** 按任务当前规则重新扫描并清零完成进度。 */
+  async rescan(
+    task: Pick<Task, "id" | "path" | "name" | "mediaType" | "minSizeMb" | "maxSizeMb">,
+  ): Promise<void> {
+    const directories = await fileService.scan(
+      task.path,
+      task.name,
+      task.mediaType,
+      task.minSizeMb,
+      task.maxSizeMb,
+    );
+    const files = directories.flatMap((directory) => directory.files);
+    const itemSize = files.reduce((total, file) => total + file.size, 0);
+    await taskService.updateProgress(task.id, files.length, itemSize, 0, 0);
   },
 
   /** 根据 id 删除同步任务。 */
