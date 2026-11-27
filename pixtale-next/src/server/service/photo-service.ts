@@ -33,7 +33,7 @@ import { formatHttpUrl, toMediaUrl } from '@/lib/url';
 import { fileChecksumFromBuffer } from '@/server/lib/photo-checksum';
 import { processPhotoImages } from '@/server/lib/photo-process';
 import { parseUploadedExif, readPhotoExif, type UploadedExifMeta } from '@/server/lib/photo-exif';
-import { type Exif } from '@/server/entity/exif';
+import { type Exif, exifTab } from '@/server/entity/exif';
 import { exifService } from '@/server/service/exif-service';
 import { buildPhotoKey, buildPreviewKey, buildThumbnailKey } from '@/server/lib/photo-path';
 import { type File as PhotoFile, fileTab } from '@/server/entity/file';
@@ -43,6 +43,9 @@ import { type PhotoUpload, withOriginalFile } from '@/server/lib/photo-upload';
 import { readVideoDuration, readVideoFrame } from '@/server/lib/video-process';
 
 // 这个模块处理照片数据查询相关业务。
+
+// Cloudflare 构建会把数据库模块替换为 D1，此引用仅用于 Edge 分支。
+const writeOrm = orm as unknown as typeof import('@/server/infra/d1').orm;
 
 const photoService = {
 
@@ -498,9 +501,7 @@ const photoService = {
       await storage.put(uploads, storageId);
     }
 
-    const now = new Date().toISOString();
-
-    const [photo] = await orm.insert(photoTab).values({
+    const photoRow = {
       photoId,
       name,
       thumbHash,
@@ -512,29 +513,56 @@ const photoService = {
       height,
       duration,
       takenTime,
-      createTime: now,
+      createTime: new Date().toISOString(),
       userId,
       status: PhotoStatusEnum.NORMAL,
       favorite: PhotoFavoriteEnum.NO,
       storageId
-    }).returning();
+    };
 
-    const files = await fileService.save([
+    const fileRows = [
       { fileId: createId(), photoId, key, type: FileTypeEnum.ORIGINAL, fileType: type, size },
       { fileId: createId(), photoId, key: preview, type: FileTypeEnum.PREVIEW, fileType: 'image/jpeg', size: previewSize },
       { fileId: createId(), photoId, key: thumbnail, type: FileTypeEnum.THUMBNAIL, fileType: 'image/webp', size: thumbnailSize },
-    ]);
+    ];
+
+    const { exif, latitude, longitude, altitude } = meta;
+    const exifRow = exif || latitude != null || longitude != null || altitude != null
+      ? { photoId, exif, latitude, longitude, altitude }
+      : null;
+
+    // 三张表使用同一批次或事务写入。
+    let photo: Photo;
+    let files: PhotoFile[];
+
+    if (isEdgeRuntime()) {
+
+      const insertPhoto = writeOrm.insert(photoTab).values(photoRow).returning();
+      const insertFiles = writeOrm.insert(fileTab).values(fileRows).returning();
+      const [[savedPhoto], savedFiles] = exifRow
+        ? await writeOrm.batch([insertPhoto, insertFiles, writeOrm.insert(exifTab).values(exifRow)])
+        : await writeOrm.batch([insertPhoto, insertFiles]);
+
+      photo = savedPhoto;
+      files = savedFiles;
+
+    } else {
+
+      [photo, files] = orm.transaction((tx) => {
+        const [savedPhoto] = tx.insert(photoTab).values(photoRow).returning().all();
+        const savedFiles = tx.insert(fileTab).values(fileRows).returning().all();
+
+        if (exifRow) {
+          tx.insert(exifTab).values(exifRow).run();
+        }
+
+        return [savedPhoto, savedFiles];
+      });
+    }
 
     if (direct) {
       await storageService.deleteTmp([key, preview, thumbnail], userId);
     }
-
-    await exifService.save(photoId, {
-      exif: meta.exif,
-      latitude: meta.latitude,
-      longitude: meta.longitude,
-      altitude: meta.altitude,
-    });
 
     if (albumId) {
       await albumService.addPhoto({
@@ -546,13 +574,7 @@ const photoService = {
     const domain = formatHttpUrl(fileStorage.domain);
 
     return {
-      photo: this.toPhotoVo(photo, files, fileStorage, domain, {
-        photoId,
-        exif: meta.exif,
-        latitude: meta.latitude,
-        longitude: meta.longitude,
-        altitude: meta.altitude,
-      }),
+      photo: this.toPhotoVo(photo, files, fileStorage, domain, exifRow),
       duplicate: false,
     };
   },
