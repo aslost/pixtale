@@ -6,8 +6,6 @@ import { UserTypeEnum } from '@/server/enums/user-enum';
 import { type AuthInfo } from '@/server/entity/vo/auth';
 import { cache } from '@/server/infra/cache';
 import { setProxyUserHeaders } from '@/server/lib/proxy-user';
-import { settingService } from '@/server/service/setting-service';
-import { SettingPublicAlbumEnum } from '@/server/enums/setting-enum';
 
 // 这个模块代理页面路由，未登录时跳转登录页。
 
@@ -33,20 +31,6 @@ function isPathMatched(pathname: string, path: string) {
 // 判断当前路径是否属于系统设置页面。
 function isSystemPath(pathname: string) {
   return SYSTEM_PATHS.some((path) => isPathMatched(pathname, path));
-}
-
-// 判断系统是否开启公开相册首页。
-async function isPublicHomeEnabled(pathname: string) {
-  if (pathname !== '/' && pathname !== '/public/albums' && !pathname.startsWith('/public/albums/')) {
-    return false;
-  }
-
-  try {
-    const setting = await settingService.get();
-    return setting.publicAlbum === SettingPublicAlbumEnum.ENABLE;
-  } catch {
-    return false;
-  }
 }
 
 // 清除登录相关 Cookie，并返回传入响应。
@@ -81,11 +65,6 @@ export async function proxy(req: NextRequest) {
     const notFoundUrl = req.nextUrl.clone();
     notFoundUrl.pathname = '/_not-found';
     return NextResponse.rewrite(notFoundUrl, { status: 404 });
-  }
-
-  // 公开相册开启时，首页直接放行，不参与登录鉴权。
-  if (await isPublicHomeEnabled(pathname)) {
-    return NextResponse.next();
   }
 
   const cookie = req.headers.get('cookie');

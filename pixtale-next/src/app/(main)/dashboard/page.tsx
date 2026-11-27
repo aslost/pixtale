@@ -314,7 +314,7 @@ function WorkerMetricCharts({ systemInfo }: { systemInfo: DashboardSystemInfoVo 
                 tickFormatter={(value: number) => {
                   if (value <= 0) return "0";
                   if (value < 1) return value.toFixed(2);
-                  if (value < 10) return value.toFixed(1);
+                  if (value < 10) return String(value);
                   return String(Math.round(value));
                 }}
                 tickLine={false}

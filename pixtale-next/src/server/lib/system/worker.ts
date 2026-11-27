@@ -1,15 +1,13 @@
-// 这个模块通过 Cloudflare API 读取 D1 占用和 Workers 分析数据。Edge 上结果写入 KV，有缓存则直接返回。
-
 import { CLOUDFLARE_D1_SIZE_CACHE_KEY, CLOUDFLARE_WORKER_METRICS_CACHE_KEY } from '@/server/const/cache';
 import { isEdgeRuntime } from '@/server/const/runtime';
 import { cache } from '@/server/infra/cache';
+
+// 通过 D1 绑定读取数据库占用，通过 Cloudflare API 读取 Worker 指标，并在 Edge 上缓存到 KV。
 
 const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 const FETCH_TIMEOUT_MS = 8000;
 const HOUR_MS = 60 * 60 * 1000;
 const SERIES_HOURS = 24;
-const DEFAULT_D1_DATABASE_ID = 'a84abcac-59ed-4a00-b417-2d5304551ef5';
-const DEFAULT_WORKER_NAME = 'pixtale';
 
 const WORKERS_QUERY = `
   query WorkersFifteenMinutes($accountTag: string, $scriptName: string, $datetimeStart: string, $datetimeEnd: string) {
@@ -35,7 +33,6 @@ const WORKERS_QUERY = `
 interface CloudflareConfig {
   accountId: string;
   apiToken: string;
-  databaseId: string;
   scriptName: string;
 }
 
@@ -70,33 +67,23 @@ interface WorkersAnalyticsResponse {
   errors?: Array<{ message?: string }>;
 }
 
-interface D1DatabaseResponse {
-  success?: boolean;
-  result?: { file_size?: number };
-  errors?: Array<{ message?: string }>;
-}
-
 const emptyWorkerMetrics: WorkerMetrics = {
   points: [],
   latestCpuTimeUs: 0,
   totalRequests: 0,
 };
 
-// 读取调用 Cloudflare API 所需的账号、令牌、D1 和 Worker 名称。
+// 读取查询 Worker 指标所需的账号、令牌和 Worker 名称。
 function readCloudflareConfig(): CloudflareConfig | null {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
   const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim() ?? '';
+  const scriptName = process.env.WORKER_NAME?.trim() ?? '';
 
-  if (!accountId || !apiToken) {
+  if (!accountId || !apiToken || !scriptName) {
     return null;
   }
 
-  return {
-    accountId,
-    apiToken,
-    databaseId: process.env.CLOUDFLARE_D1_DATABASE_ID?.trim() || DEFAULT_D1_DATABASE_ID,
-    scriptName: process.env.CLOUDFLARE_WORKER_NAME?.trim() || DEFAULT_WORKER_NAME,
-  };
+  return { accountId, apiToken, scriptName };
 }
 
 // 带超时请求 Cloudflare API。
@@ -160,28 +147,12 @@ function toHourBucketIso(value: string | number, hourEnds: string[]): string {
   return hourEnds[index] ?? '';
 }
 
-// 向 Cloudflare 读取 D1 文件占用。未配置或请求失败时返回 null，避免把失败写成缓存。
+// 用只读查询获取 D1 返回的数据库字节数。查询失败时返回 null，避免覆盖缓存。
 async function fetchD1DatabaseSize(): Promise<number | null> {
-  const config = readCloudflareConfig();
-
-  if (!config) {
-    return null;
-  }
-
   try {
-    const response = await cloudflareFetch(
-      `/accounts/${config.accountId}/d1/database/${config.databaseId}`,
-      config.apiToken,
-    );
-    const body = await response.json() as D1DatabaseResponse;
-    const fileSize = body.result?.file_size;
-
-    if (!response.ok || !body.success || !Number.isFinite(fileSize)) {
-      console.error('Failed to read D1 database size:', body.errors?.[0]?.message ?? response.status);
-      return null;
-    }
-
-    return Math.max(0, Math.round(fileSize ?? 0));
+    const { env } = await import('cloudflare:workers');
+    const { meta } = await env.DB.prepare('SELECT 1').all();
+    return meta.size_after;
   } catch (error) {
     console.error('Failed to read D1 database size:', error);
     return null;
@@ -190,12 +161,13 @@ async function fetchD1DatabaseSize(): Promise<number | null> {
 
 // 读取 D1 占用。Edge 上 KV 有缓存则直接返回，没有则请求并写入 KV。
 async function getD1DatabaseSize(): Promise<number> {
-  if (isEdgeRuntime()) {
-    const cached = await cache.get<number>(CLOUDFLARE_D1_SIZE_CACHE_KEY);
+  if (!isEdgeRuntime()) {
+    return 0;
+  }
 
-    if (cached != null) {
-      return cached;
-    }
+  const cached = await cache.get<number>(CLOUDFLARE_D1_SIZE_CACHE_KEY);
+  if (cached != null) {
+    return cached;
   }
 
   const size = await fetchD1DatabaseSize();
@@ -204,10 +176,7 @@ async function getD1DatabaseSize(): Promise<number> {
     return 0;
   }
 
-  if (isEdgeRuntime()) {
-    await cache.set(CLOUDFLARE_D1_SIZE_CACHE_KEY, size);
-  }
-
+  await cache.set(CLOUDFLARE_D1_SIZE_CACHE_KEY, size);
   return size;
 }
 
