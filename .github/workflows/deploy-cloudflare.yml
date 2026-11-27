@@ -1,0 +1,92 @@
+name: Deploy Pixtale to Cloudflare
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pixtale-next/**'
+      - '.github/workflows/deploy-cloudflare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pixtale-next-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORKER_NAME: ${{ secrets.WORKER_NAME || vars.WORKER_NAME || 'pixtale' }}
+      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || vars.D1_DATABASE_ID }}
+      KV_NAMESPACE_ID: ${{ secrets.KV_NAMESPACE_ID || vars.KV_NAMESPACE_ID }}
+
+    defaults:
+      run:
+        working-directory: pixtale-next
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: '11.6.0'
+          package_json_file: pixtale-next/package.json
+          cache: true
+          cache_dependency_path: pixtale-next/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Cloudflare Worker
+        shell: bash
+        run: |
+          : "${D1_DATABASE_ID:?Set D1_DATABASE_ID as a GitHub Actions secret or variable}"
+          : "${KV_NAMESPACE_ID:?Set KV_NAMESPACE_ID as a GitHub Actions secret or variable}"
+          pnpm run build:vinext
+
+      - name: Deploy to Cloudflare Workers
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          ADMIN: ${{ secrets.ADMIN }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID secret}"
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN secret}"
+          : "${JWT_SECRET:?Set the JWT_SECRET secret}"
+          : "${ADMIN:?Set the ADMIN secret}"
+          : "${PASSWORD:?Set the PASSWORD secret}"
+
+          secrets_file=$(mktemp)
+          trap 'rm -f -- "$secrets_file"' EXIT
+          node --input-type=module - "$secrets_file" <<'NODE'
+          import { writeFileSync } from "node:fs";
+
+          const { ADMIN, PASSWORD, JWT_SECRET, WORKER_NAME, CLOUDFLARE_ACCOUNT_ID,
+                  CLOUDFLARE_API_TOKEN } = process.env;
+          writeFileSync(process.argv[2], JSON.stringify({
+            ADMIN, PASSWORD, JWT_SECRET, WORKER_NAME, CLOUDFLARE_ACCOUNT_ID,
+            CLOUDFLARE_API_TOKEN,
+          }));
+          NODE
+
+          # Hide workers.dev URLs in the deployment log.
+          pnpm exec cf deploy --prebuilt --secrets-file "$secrets_file" 2>&1 |
+            sed -E 's#https?://([[:alnum:]-]+\.)+workers\.dev([/?\#][^[:space:]\x1b)<]*)?#[workers.dev URL hidden]#g'
