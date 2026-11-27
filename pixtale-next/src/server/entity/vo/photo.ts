@@ -4,6 +4,7 @@ import { type Photo } from '@/server/entity/photo';
 
 type PhotoVo = Photo & {
   key: string;
+  downloadUrl: string | null;
   preview: string;
   thumbnail: string;
   exif: string | null;

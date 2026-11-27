@@ -287,13 +287,13 @@ body.yarl__no_scroll > .os-theme-page {
 .photo-video .media-buffering-indicator {
     display: none;
 }
-/* 中间播放按钮不使用播放器默认的悬浮底色。 */
+/* 中间播放按钮保持白色和透明背景。 */
 .photo-video .photo-video-start,
 .photo-video .photo-video-start:hover,
 .photo-video .photo-video-start:focus-visible,
 .photo-video .photo-video-start[data-highlighted] {
     background-color: transparent;
-    color: inherit;
+    color: white;
 }
 
 .yarl__thumbnails_bottom .yarl__thumbnails_container {

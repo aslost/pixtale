@@ -11,9 +11,10 @@ import { useController, useLightboxState, type ContainerRect, type GenericSlide 
 import { useSrcAfterAnimation } from "@/hooks/use-src-after-animation"
 import { useTapAction } from "@/hooks/use-tap-action"
 import { getThumbHashUrl } from "@/lib/thumb-hash"
+import { type PhotoVo } from "@/server/entity/vo/photo"
 import { usePhotoStore } from "@/store/photo-store"
 
-export type VideoSlide = GenericSlide & {
+export type VideoSlide = GenericSlide & Pick<PhotoVo, "downloadUrl"> & {
   type: "video"
   photoId: string
   src: string

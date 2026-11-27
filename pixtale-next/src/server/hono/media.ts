@@ -60,7 +60,7 @@ async function getPhotoFile(key: string) {
 }
 
 // 根据照片文件名和类型生成 Content-Disposition。
-function getContentDisposition(name: string, type: number) {
+function getContentDisposition(name: string, type: number, download: boolean) {
   let suffix = '';
 
   if (type === FileTypeEnum.PREVIEW) {
@@ -71,9 +71,10 @@ function getContentDisposition(name: string, type: number) {
     suffix = '_thumb.webp';
   }
 
-  return buildContentDisposition(name, suffix);
+  return buildContentDisposition(name, suffix, download ? 'attachment' : 'inline');
 }
 
+// 校验访问权限后返回媒体数据。
 media.get('*', async (c: Context, next: Next) => {
 
   if (!c.req.path.startsWith('/media/')) {
@@ -102,7 +103,7 @@ media.get('*', async (c: Context, next: Next) => {
     }
 
     const obj = await storage.get(photoKey, storageId, range);
-    const disposition = getContentDisposition(photoFile.name, photoFile.type);
+    const disposition = getContentDisposition(photoFile.name, photoFile.type, c.req.query('download') === '1');
     const headers: Record<string, string> = {
       'Cache-Control': 'private, max-age=86400',
       'Content-Length': String(obj.size)

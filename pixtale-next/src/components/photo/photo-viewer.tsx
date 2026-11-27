@@ -6,9 +6,10 @@ import { isImageSlide, type SlideImage, useController, useLightboxState } from "
 import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen"
 import Thumbnails from "yet-another-react-lightbox/plugins/thumbnails"
 import Zoom from "yet-another-react-lightbox/plugins/zoom"
-import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CircleIcon, Menu, LoaderCircleIcon, MaximizeIcon, PanelRightClose, PanelRightOpen, RotateCwSquare } from "lucide-react"
+import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, Menu, LoaderCircleIcon, MaximizeIcon, PanelRightClose, PanelRightOpen, RotateCwSquare } from "lucide-react"
 
 import { PhotoInfoSidebar, PhotoViewerBlurBackground } from "@/components/photo/photo-info-sidebar"
+import { PhotoContextMenu } from "@/components/photo/photo-context-menu"
 import PhotoVideo, { type VideoSlide } from "@/components/photo/photo-video"
 import { useSrcAfterAnimation } from "@/hooks/use-src-after-animation"
 import { useTapAction } from "@/hooks/use-tap-action"
@@ -32,7 +33,7 @@ interface PhotoViewerProps {
   onBrowserBack: () => void
 }
 
-type PhotoSlide = SlideImage & {
+type PhotoSlide = SlideImage & Pick<PhotoVo, "downloadUrl"> & {
   // 当前照片 id。
   photoId: string
   // 当前照片原图。
@@ -461,58 +462,6 @@ function RotateButton({ showActions, onRotate }: { showActions: boolean, onRotat
   )
 }
 
-// 渲染原图加载按钮。
-function LoadOriginalButton({
-  showActions,
-  onLoadOriginal,
-}: {
-  showActions: boolean
-  onLoadOriginal: (slide: PhotoSlide) => void
-}) {
-  const { currentSlide } = useLightboxState()
-  const photoSlide = currentSlide && isImageSlide(currentSlide) ? currentSlide as PhotoSlide : null
-  // originalLoaded 表示当前照片的原图地址已经在 photoCache 中。
-  const originalLoaded = usePhotoStore((state) => {
-    if (!photoSlide?.key) {
-      return false
-    }
-    return state.photoCache.get(photoSlide.photoId) === photoSlide.key
-  })
-
-  // 把当前 slide 交给父组件加载原图。
-  function loadOriginal() {
-
-    //图片不存在，或已经加载完成就终止
-    if (!photoSlide || originalLoaded) {
-      return
-    }
-
-    onLoadOriginal(photoSlide)
-  }
-
-  const tap = useTapAction(loadOriginal)
-
-  if (!photoSlide) {
-    return null
-  }
-
-  return (
-    <Button
-      type="button"
-      size="icon"
-      variant="secondary"
-      className={[
-        "absolute top-2 right-21 md:right-23.25 md:top-3 z-40 rounded-full bg-black/40 text-white transition-opacity duration-200 hover:bg-black/50",
-        getActionVisibleClass(showActions),
-      ].join(" ")}
-      {...tap}
-    >
-      {originalLoaded ? <CircleIcon /> : <LoaderCircleIcon />}
-      <span className="sr-only">Load original photo</span>
-    </Button>
-  )
-}
-
 // 渲染关闭按钮。
 function CloseButton({ showActions }: { showActions: boolean }) {
   const { close } = useController()
@@ -641,6 +590,7 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
     photos.map((photo): PhotoSlide | VideoSlide => {
       const common = {
         photoId: photo.photoId,
+        downloadUrl: photo.downloadUrl,
         thumbnail: photo.thumbnail || photo.preview || "",
         thumbHash: photo.thumbHash ?? "",
         width: photo.width ?? undefined,
@@ -779,11 +729,10 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
 
   // 手动加载当前照片原图。
   function loadOriginalPhoto(slide: PhotoSlide) {
-    if (!slide.key) {
+    if (!slide.key || abortOriginalRef.current || getPhotoCache(slide.photoId) === slide.key) {
       return
     }
 
-    abortOriginalRef.current?.()
     abortOriginalRef.current = loadOriginalImage({
       photoId: slide.photoId,
       src: slide.key,
@@ -811,6 +760,10 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
 
   // 记录 slide 上按下时的坐标。
   function handleSlidePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) {
+      return
+    }
+
     slidePointerStartRef.current = { x: event.clientX, y: event.clientY }
   }
 
@@ -836,7 +789,7 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
     setShowActions((prev) => !prev)
   }
 
-  // 取消 pointer 时清掉起始坐标。
+  // 手势取消或打开菜单时清掉起始坐标。
   function handleSlidePointerCancel() {
     slidePointerStartRef.current = null
   }
@@ -958,10 +911,6 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
               onToggle={toggleInfoOpen}
             />
             <RotateButton showActions={actionsVisible} onRotate={rotatePhoto} />
-            <LoadOriginalButton
-              showActions={actionsVisible}
-              onLoadOriginal={loadOriginalPhoto}
-            />
             {showOriginalProgress && (
               <OriginalProgressButton progress={originalProgress} error={originalError} />
             )}
@@ -971,7 +920,8 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
         buttonZoom: () => null,
         slide: ({ slide, offset, rect }) => {
           if (slide.type === "video") {
-            return (
+            // 视频画面只提供原文件下载。
+            const video = (
               <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
                 <img
                   src={getThumbHashUrl(slide.thumbHash)}
@@ -988,6 +938,12 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
                 />
               </div>
             )
+
+            return offset === 0 ? (
+              <PhotoContextMenu key={slide.photoId} photoId={slide.photoId} downloadUrl={slide.downloadUrl} video>
+                {video}
+              </PhotoContextMenu>
+            ) : video
           }
 
           if (!isImageSlide(slide)) {
@@ -996,7 +952,8 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
 
           const photoSlide = slide as PhotoSlide
 
-          return (
+          // 保留当前图片的滑动、缩放和轻触操作。
+          const image = (
             <div
               className="relative flex h-full w-full items-center justify-center overflow-hidden"
               onPointerDown={handleSlidePointerDown}
@@ -1017,6 +974,19 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
               />
             </div>
           )
+
+          return offset === 0 ? (
+            <PhotoContextMenu
+              key={photoSlide.photoId}
+              photoId={photoSlide.photoId}
+              downloadUrl={photoSlide.downloadUrl}
+              originalSrc={photoSlide.key}
+              onViewOriginal={photoSlide.key ? () => loadOriginalPhoto(photoSlide) : undefined}
+              onOpen={handleSlidePointerCancel}
+            >
+              {image}
+            </PhotoContextMenu>
+          ) : image
         },
         thumbnail: ({ slide, rect }) => {
           if (!isImageSlide(slide) && slide.type !== "video") {
