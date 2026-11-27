@@ -7,7 +7,7 @@ import BizError from "@/server/error/biz-error";
 interface LoginTokenPayload extends JWTPayload {
   userId: string;
   uuid: string;
-  type: number;
+  type?: number;
 }
 
 // 生成登录成功后返回给前端的 JWT。
