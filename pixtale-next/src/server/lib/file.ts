@@ -42,10 +42,10 @@ function buildContentName(name: string, suffix = '') {
     );
 }
 
-// 根据文件名和可选后缀生成 Content-Disposition。
-function buildContentDisposition(name: string, suffix = '') {
+// 根据文件名和可选后缀生成内联或下载响应的 Content-Disposition。
+function buildContentDisposition(name: string, suffix = '', mode: 'inline' | 'attachment' = 'inline') {
   const encodedName = buildContentName(name, suffix);
-  return `inline; filename*=UTF-8''${encodedName}`;
+  return `${mode}; filename*=UTF-8''${encodedName}`;
 }
 
 export { buildContentDisposition, buildContentName, formatFileTimestamp, splitFileName };

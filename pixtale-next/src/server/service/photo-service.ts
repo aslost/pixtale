@@ -858,6 +858,7 @@ const photoService = {
       longitude: exifRow?.longitude ?? null,
       altitude: exifRow?.altitude ?? null,
       key: toMediaUrl(key, domain) ?? null,
+      downloadUrl: key ? `${toMediaUrl(key)}?download=1` : null,
       preview: toMediaUrl(preview, domain) ?? null,
       thumbnail: toMediaUrl(thumbnail, domain) ?? null,
       storageName: fileStorage?.name ?? null,

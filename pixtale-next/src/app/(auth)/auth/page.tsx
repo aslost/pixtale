@@ -39,7 +39,14 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="relative isolate flex min-h-screen w-full flex-col items-center justify-center gap-6 overflow-hidden p-6 md:p-10">
+    <div className="relative isolate flex min-h-screen w-full flex-col items-center justify-center gap-6 overflow-hidden bg-white p-6 md:p-10 dark:bg-black">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 hidden dark:block"
+        style={{
+          backgroundImage: "radial-gradient(ellipse 50% 100% at 10% 0%, rgba(226, 232, 240, 0.15), transparent 65%)",
+        }}
+      />
       {publicAlbumEnabled && (
         <Button
           type="button"
