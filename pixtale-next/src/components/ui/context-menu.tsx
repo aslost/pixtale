@@ -70,7 +70,6 @@ function ContextMenuContent({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   container?: React.ComponentProps<typeof ContextMenuPrimitive.Portal>["container"]
-  side?: "top" | "right" | "bottom" | "left"
 }) {
   return (
     <ContextMenuPrimitive.Portal container={container}>
