@@ -1,8 +1,8 @@
 import { inArray } from 'drizzle-orm';
-import { type File, type FileInto, fileTab } from '@/server/entity/file';
+import { type File, fileTab } from '@/server/entity/file';
 import { orm } from '@/server/infra/db';
 
-// 这个模块处理照片文件数据查询与写入。
+// 这个模块处理照片文件记录的查询与删除。
 
 const fileService = {
 
@@ -31,15 +31,6 @@ const fileService = {
     }
 
     return map;
-  },
-
-  // 批量写入照片文件记录。
-  async save(files: FileInto[]): Promise<File[]> {
-    if (!files.length) {
-      return [];
-    }
-
-    return orm.insert(fileTab).values(files).returning();
   },
 
   // 按照片 id 列表删除文件记录。
