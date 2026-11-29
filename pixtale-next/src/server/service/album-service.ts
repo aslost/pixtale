@@ -6,6 +6,7 @@ import { photoTab } from '@/server/entity/photo';
 import { orm } from '@/server/infra/db';
 import BizError from '@/server/error/biz-error';
 import { type AlbumAddBo, type AlbumAddMissingPhotoBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo, type AlbumSetTopBo } from '@/server/entity/bo/album';
+import { isEdgeRuntime } from '@/server/const/runtime';
 import { PhotoStatusEnum } from '@/server/enums/photo-enum';
 import { AlbumPublicEnum } from '@/server/enums/album-enum';
 import { type AlbumVo } from '@/server/entity/vo/album';
@@ -305,7 +306,13 @@ const albumService = {
         }))
     ));
 
-    if (rows.length) {
+    const batchSize = 30;
+    if (isEdgeRuntime() && rows.length > batchSize) {
+      // 每条关联占 3 个参数，D1 每次最多写入 30 条关联。
+      for (let start = 0; start < rows.length; start += batchSize) {
+        await orm.insert(albumPhotoTab).values(rows.slice(start, start + batchSize));
+      }
+    } else if (rows.length) {
       await orm.insert(albumPhotoTab).values(rows);
     }
   },

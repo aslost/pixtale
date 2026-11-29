@@ -30,11 +30,10 @@ function parseDate(date: string) {
   return new Date(`${date}T00:00:00`)
 }
 
-// 把日期归一到当天最后一毫秒，用于结束时间筛选。
-function toDayEnd(date: Date) {
-  const end = new Date(date)
-  end.setHours(23, 59, 59, 999)
-  return end
+// 按日期列表的时区偏移，把当天边界转换成 UTC 时间。
+function toDateBoundary(date: string, tzOffset: number, endOfDay = false) {
+  const time = endOfDay ? "23:59:59.999" : "00:00:00.000"
+  return new Date(Date.parse(`${date}T${time}Z`) - tzOffset * 60_000)
 }
 
 // 把日期格式化成页面展示文案，固定显示年月日。
@@ -49,6 +48,7 @@ function PhotoDateDrawer({ albumId, favorite, onRangeChange }: PhotoDateDrawerPr
   const [open, setOpen] = useState(false) // open 控制时间选择抽屉是否打开。
   const [savedDateRange, setSavedDateRange] = useState([0, 0]) // savedDateRange 保存上次确认的日期索引范围。
   const [dateRange, setDateRange] = useState([0, 0]) // dateRange 保存当前选中的开始和结束日期索引。
+  const [tzOffset] = useState(getLocalTzOffsetMin) // 日期统计和范围筛选共用的时区偏移分钟数。
   const saveCloseRef = useRef(false) // saveCloseRef 记录本次关闭是否由点击遮罩保存触发。
 
   // 根据相册和收藏条件查询存在照片的日期，并初始化滑块区间。
@@ -56,7 +56,7 @@ function PhotoDateDrawer({ albumId, favorite, onRangeChange }: PhotoDateDrawerPr
     photoTakenDateList({
       albumId,
       favorite,
-      tzOffset: getLocalTzOffsetMin(),
+      tzOffset,
     }).then((data) => {
       const fullRange = [0, Math.max(0, data.length - 1)]
 
@@ -64,7 +64,7 @@ function PhotoDateDrawer({ albumId, favorite, onRangeChange }: PhotoDateDrawerPr
       setDateRange(fullRange)
       setSavedDateRange(fullRange)
     })
-  }, [albumId, favorite])
+  }, [albumId, favorite, tzOffset])
 
   // 切换抽屉打开状态，非保存关闭时恢复到上次确认的时间范围。
   function changeOpen(nextOpen: boolean) {
@@ -92,8 +92,8 @@ function PhotoDateDrawer({ albumId, favorite, onRangeChange }: PhotoDateDrawerPr
 
     setSavedDateRange(dateRange)
     onRangeChange?.({
-      startDate: parseDate(dateList[dateRange[0]].date),
-      endDate: toDayEnd(parseDate(dateList[dateRange[1]].date)),
+      startDate: toDateBoundary(dateList[dateRange[0]].date, tzOffset),
+      endDate: toDateBoundary(dateList[dateRange[1]].date, tzOffset, true),
     })
   }
 
