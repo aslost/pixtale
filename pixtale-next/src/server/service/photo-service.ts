@@ -29,6 +29,7 @@ import { buildContentDisposition, formatFileTimestamp, splitFileName } from '@/s
 import { albumService } from '@/server/service/album-service';
 import { settingService } from '@/server/service/setting-service';
 import { SettingSyncDeleteEnum } from '@/server/enums/setting-enum';
+import { parseUtcTime } from '@/lib/date';
 import { formatHttpUrl, toMediaUrl } from '@/lib/url';
 import { fileChecksumFromBuffer } from '@/server/lib/photo-checksum';
 import { processPhotoImages } from '@/server/lib/photo-process';
@@ -426,7 +427,9 @@ const photoService = {
     const type = meta.type ?? upload.type;
     const typeDesc = meta.typeDesc ?? (type.split('/').pop() || type);
     const isVideo = type.startsWith('video/');
-    const takenTime = meta.takenTime ?? new Date(lastModified > 0 ? lastModified : Date.now()).toISOString();
+    // 统一将拍摄时间写成带毫秒的 ISO UTC，便于直接用索引筛选和排序。
+    const exifTime = meta.takenTime ? parseUtcTime(meta.takenTime) : null;
+    const takenTime = new Date(exifTime ?? (lastModified > 0 ? lastModified : Date.now())).toISOString();
     const duration = isVideo
       ? (meta.duration ?? (direct || isEdgeRuntime() ? null : await withOriginalFile(upload, (path) => readVideoDuration(path))))
       : null;

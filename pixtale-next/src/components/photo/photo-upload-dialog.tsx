@@ -951,7 +951,7 @@ function PhotoUploadFooter({
               <SettingsIcon className="size-4" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent side="top" align="start" className="w-64">
+          <PopoverContent portalled={false} data-vaul-no-drag side="top" align="start" className="w-64">
             <PhotoUploadSettings onChange={onSettingsChange} />
           </PopoverContent>
         </Popover>
