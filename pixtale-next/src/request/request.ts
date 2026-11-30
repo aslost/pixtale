@@ -18,7 +18,7 @@ interface RequestConfig extends RequestInit {
 }
 
 const MOCK_REQUEST_DELAY = 0;
-const REQUEST_TIMEOUT_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 // 等待指定毫秒数，用于模拟线上接口耗时。
