@@ -54,6 +54,10 @@ jobs:
 
       - name: Build Cloudflare Worker
         shell: bash
+        env:
+          NEXT_PUBLIC_DEMO_MODE: ${{ vars.NEXT_PUBLIC_DEMO_MODE || 'false' }}
+          NEXT_PUBLIC_DEMO_USERNAME: ${{ vars.NEXT_PUBLIC_DEMO_USERNAME }}
+          NEXT_PUBLIC_DEMO_PASSWORD: ${{ vars.NEXT_PUBLIC_DEMO_PASSWORD }}
         run: |
           : "${D1_DATABASE_ID:?Set D1_DATABASE_ID as a GitHub Actions secret or variable}"
           : "${KV_NAMESPACE_ID:?Set KV_NAMESPACE_ID as a GitHub Actions secret or variable}"
