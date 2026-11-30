@@ -1,4 +1,5 @@
 import { photoAddDirect } from "@/request/photo"
+import { UPLOAD_TIMEOUT_MS } from "@/request/request"
 import { storageGetUploadUrl } from "@/request/storage"
 import { type PhotoDirectAddBo } from "@/server/entity/bo/photo"
 import { type PhotoAddResultVo } from "@/server/entity/vo/photo"
@@ -47,6 +48,7 @@ function putObject(
     const request = new XMLHttpRequest()
     requests.push(request)
     request.open("PUT", target.url)
+    request.timeout = UPLOAD_TIMEOUT_MS
 
     for (const [name, value] of Object.entries(target.headers)) {
       request.setRequestHeader(name, value)
@@ -67,6 +69,7 @@ function putObject(
       reject(new Error(getPutErrorText(request.responseText)))
     }
     request.onerror = () => reject(new Error("Upload failed"))
+    request.ontimeout = () => reject(new DOMException("Upload timed out", "TimeoutError"))
     request.onabort = () => reject(new DOMException("Upload aborted", "AbortError"))
     request.send(body)
   })

@@ -40,6 +40,7 @@ import { PhotoUploadSettings, readPhotoUploadSettings } from "@/components/photo
 import { getMediaType } from "@/lib/media"
 import { COVER_SIZE, createPhotoCover } from "@/lib/upload-cover"
 import { uploadPhotoDirect } from "@/lib/upload-direct"
+import { UPLOAD_TIMEOUT_MS } from "@/request/request"
 import { createUploadDerived } from "@/lib/upload-derived"
 import { isEdgeRuntime } from "@/server/const/runtime"
 import { StorageTypeEnum } from "@/server/enums/storage-enum"
@@ -249,6 +250,7 @@ function uploadPhotoAdd(
 
     registerAbort?.(() => request.abort())
     request.open("POST", "/api/photo/add")
+    request.timeout = UPLOAD_TIMEOUT_MS
     request.withCredentials = true
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {
@@ -275,6 +277,7 @@ function uploadPhotoAdd(
       }
     }
     request.onerror = () => reject(new Error("Upload failed"))
+    request.ontimeout = () => reject(new DOMException("Upload timed out", "TimeoutError"))
     request.onabort = () => reject(new DOMException("Upload aborted", "AbortError"))
     request.send(formData)
   })

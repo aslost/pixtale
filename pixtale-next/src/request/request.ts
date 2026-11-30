@@ -18,6 +18,8 @@ interface RequestConfig extends RequestInit {
 }
 
 const MOCK_REQUEST_DELAY = 0;
+const REQUEST_TIMEOUT_MS = 30_000;
+export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 // 等待指定毫秒数，用于模拟线上接口耗时。
 function sleep(ms: number) {
@@ -36,6 +38,19 @@ function handleUnauthorized() {
   if (window.location.pathname !== '/auth') {
     window.location.replace('/auth');
   }
+}
+
+// 设置请求和响应体读取的总耗时，同时保留调用方的取消信号。
+async function fetchJson<T>(url: string, options: RequestInit) {
+  const timeout = AbortSignal.timeout(options.body instanceof FormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  const res = await fetch(buildUrl(url), { ...options, signal });
+  const json = await res.json().catch(() => {
+    // 网关可能返回 HTML 或空响应，取消或超时则保留原来的错误。
+    signal.throwIfAborted();
+    return null;
+  }) as ApiResponse<T> | null;
+  return { res, json };
 }
 
 // 发送 POST 请求并返回接口 data。
@@ -62,9 +77,7 @@ async function post<T = unknown>(url: string, params: RequestParams = null, conf
     ...requestConfig
   };
   try {
-    const res = await fetch(buildUrl(url), options);
-    // 网关可能返回 HTML 或空响应，不让 JSON 解析异常掩盖 HTTP 状态。
-    const json = await res.json().catch(() => null) as ApiResponse<T> | null;
+    const { res, json } = await fetchJson<T>(url, options);
 
     if (res.status === 401 || json?.code === 401) {
       handleUnauthorized();
@@ -98,8 +111,7 @@ async function get<T = unknown>(url: string, config?: RequestConfig) {
   };
 
   try {
-    const res = await fetch(buildUrl(url), options);
-    const json = await res.json().catch(() => null) as ApiResponse<T> | null;
+    const { res, json } = await fetchJson<T>(url, options);
 
     if (res.status === 401 || json?.code === 401) {
       handleUnauthorized();
