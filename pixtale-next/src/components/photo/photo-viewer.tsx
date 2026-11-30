@@ -524,6 +524,7 @@ function PhotoSlideImage({
 
   return (
     <img
+      crossOrigin="anonymous"
       src={imageSrc}
       alt={slide.alt}
       draggable={false}
@@ -1010,6 +1011,7 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
                 aria-hidden
               />
               <img
+                crossOrigin="anonymous"
                 src={photoSlide.thumbnail}
                 alt={photoSlide.alt}
                 width={photoSlide.width}

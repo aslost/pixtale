@@ -94,6 +94,7 @@ export function AlbumCard({ data, width, href, showPublicLabel = true, onRename,
           )}
           {thumbnailSrc ? (
             <img
+              crossOrigin="anonymous"
               src={thumbnailSrc}
               alt={name}
               className="absolute inset-0 h-full w-full object-cover duration-300 group-hover:scale-105"
