@@ -3,6 +3,8 @@
 import { useMemo } from "react"
 import { type RenderComponentProps } from "masonic"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types"
 import { useTranslations } from "next-intl"
 
 import { AlbumActionMenu } from "@/components/album/album-action-menu"
@@ -25,11 +27,18 @@ type AlbumCardProps = Partial<RenderComponentProps<AlbumVo>> & {
 // 渲染虚拟列表中的单个相册卡片。
 export function AlbumCard({ data, width, href, showPublicLabel = true, onRename, onTop, onPublic, onRecycle, onDelete }: AlbumCardProps) {
   const t = useTranslations()
+  const router = useRouter()
+  const albumHref = href ?? `/albums/${data.albumId}` // 相册照片列表的跳转和预取共用地址。
   const name = data.nameKey ? t(data.nameKey) : data.name
   const setCurrentAlbumName = useAlbumStore((state) => state.setCurrentAlbumName)
   const setScrollPosition = useAlbumStore((state) => state.setScrollPosition)
   const thumbnailSrc = data.thumbnail
   const placeholder = useMemo(() => getThumbHashUrl(data.thumbHash), [data.thumbHash])
+
+  // 鼠标移入时预取完整路由，包含相册照片的第一页。
+  function prefetchAlbum() {
+    router.prefetch(albumHref, { kind: PrefetchKind.FULL })
+  }
 
   // 点击进入相册前记录当前相册名称，供照片页面包屑展示。
   function saveCurrentAlbumName() {
@@ -68,9 +77,10 @@ export function AlbumCard({ data, width, href, showPublicLabel = true, onRename,
       style={{ width }}
     >
       <Link
-        href={href ?? `/albums/${data.albumId}`}
+        href={albumHref}
         prefetch={false}
         className="block"
+        onMouseEnter={prefetchAlbum}
         onClick={saveCurrentAlbumName}
       >
         <div className="relative aspect-square overflow-hidden bg-muted rounded-xl">
