@@ -14,7 +14,7 @@
 
 ## 💡 Introduction
 
-**Pixtale** is a self-hosted cloud photo gallery application that supports local and object storage backends. Paired with its companion sync tool, it automatically backs up photos from your computer to the cloud, with support for **Cloudflare Workers** and **Docker** deployments.
+Pixtale is a self-hosted cloud photo gallery powered by local storage, object storage, or Hugging Face. Use its companion sync tool to automatically sync photos from your computer to the cloud, and deploy via Cloudflare Workers or Docker.
 
 ## 💻 Screenshots
 
@@ -41,7 +41,7 @@
 
 - **💻 Responsive Design:** Adapts to desktop and mobile screens.
 
-- **☁️ Multiple Storage Backends:** Brings photos from local storage and S3 together in one gallery.
+- **☁️ Multiple Storage Backends:** Brings photos from local storage, S3, and Hugging Face together in one gallery.
 
 - **👥 Multi-user Support:** Create and manage multiple user accounts.
 
