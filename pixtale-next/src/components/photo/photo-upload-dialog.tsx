@@ -281,7 +281,7 @@ function uploadPhotoAdd(
 }
 
 // 渲染照片上传弹窗。
-export function PhotoUploadDialog() {
+export function PhotoUploadDialog({ readOnly }: { readOnly: boolean }) {
   const t = useTranslations("photos.upload")
   // isMobile 控制上传面板在移动端使用 Dialog、桌面端使用右侧 Drawer。
   const isMobile = useIsMobile()
@@ -626,7 +626,7 @@ export function PhotoUploadDialog() {
 
   // 上传弹窗内待处理的照片，成功后通知父页面。
   function startUpload() {
-    if (process.env.NEXT_PUBLIC_DEMO_USERNAME && previewsRef.current.length > 0) {
+    if (readOnly) {
       toast.error("The application is running in read-only mode.", {
         position: isMobile ? "top-center" : "bottom-center",
       })
