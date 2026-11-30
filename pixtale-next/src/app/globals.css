@@ -259,10 +259,10 @@ body.yarl__no_scroll > .os-theme-page {
     --media-background: transparent;
 }
 /* 播放前用封面盖住播放器黑底，开始播放后再露出画面。 */
-.photo-video:has(.photo-video-start[data-started]) {
+.photo-video:not([data-playback-failed]):has(.photo-video-start[data-started]) {
     --media-background: oklch(0% 0 0);
 }
-.photo-video:has(.photo-video-start[data-started]) .photo-video-cover,
+.photo-video:not([data-playback-failed]):has(.photo-video-start[data-started]) .photo-video-cover,
 .photo-video:has(.photo-video-start[data-started]) .photo-video-cover-play {
     display: none;
 }
@@ -275,11 +275,12 @@ body.yarl__no_scroll > .os-theme-page {
     display: none;
 }
 /* 首次播放前只显示中间按钮，悬浮或触摸也不显示控制条。 */
-.photo-video .video-skin:has(.photo-video-start:not([data-started])) .video-controls-content {
+.photo-video .video-skin:has(.photo-video-start:not([data-started])) .video-controls-content,
+.photo-video[data-playback-failed] .video-controls-content {
     display: none;
 }
 /* 开始播放后由默认控制条接管，关闭中间的播放状态动画。 */
-.photo-video .photo-video-start[data-started],
+.photo-video:not([data-playback-failed]) .photo-video-start[data-started],
 .photo-video .media-playback-status-indicator {
     display: none;
 }

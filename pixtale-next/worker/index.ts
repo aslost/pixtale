@@ -1,4 +1,3 @@
-import handler from 'vinext/server/fetch-handler'
 import { app, media } from '@/server/server'
 import { runScheduled } from '@/server/task'
 
@@ -33,6 +32,7 @@ export default {
     const isMedia = pathname === '/media' || pathname.startsWith('/media/')
 
     if (!isApi && !isMedia) {
+      const { default: handler } = await import('vinext/server/fetch-handler')
       return withIsolationHeaders(await handler.fetch(request, env, ctx))
     }
 
