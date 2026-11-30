@@ -36,8 +36,15 @@ declare module "yet-another-react-lightbox" {
 }
 
 // 中间播放按钮只负责开始播放，同一次点击不把控制条唤出来。
-function CenterPlayButton({ videoRef }: { videoRef: RefObject<HTMLVideoElement | null> }) {
+function CenterPlayButton({ videoRef, failed }: { videoRef: RefObject<HTMLVideoElement | null>; failed: boolean }) {
   const toggleControls = usePlayer((state) => state.toggleControls)
+  const playerError = usePlayer((state) => state.error)
+  const dismissError = usePlayer((state) => state.dismissError)
+
+  // 原生视频出错时，用中间按钮处理重试，避免默认错误弹窗拦住点击。
+  useEffect(() => {
+    if (failed && playerError) dismissError?.()
+  }, [failed, playerError, dismissError])
 
   // 暂停时开始播放并收起控制条，播放中则暂停。
   function togglePlayback() {
@@ -45,8 +52,7 @@ function CenterPlayButton({ videoRef }: { videoRef: RefObject<HTMLVideoElement |
     if (!video) {
       return
     }
-    if (video.paused || video.error) {
-      // 加载错误由媒体元素记录，用户可以再次点击重试。
+    if (video.paused || video.error || video.networkState === video.NETWORK_NO_SOURCE) {
       void video.play().catch(() => {})
       toggleControls?.(false)
       return
@@ -112,15 +118,13 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
   const { containerRef } = useController()
   // prepared 为 true 时挂载播放器，切走后仍保持到动画结束。
   const [prepared, setPrepared] = useState(false)
+  // failedSrc 记录失败的视频源，确保播放过的视频出错时也会重新显示中间按钮。
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const failed = failedSrc === slide.src
   // videoRef 保存原生视频，切走和关闭详情时停止播放及下载。
   const videoRef = useRef<HTMLVideoElement>(null)
   // 有效导航动画等待结束，回弹动画不触发播放器重建。
   const changing = Boolean(animation?.increment && animation.duration)
-  // activeRef / changingRef 给延迟触发的 play 读取当前切页状态。
-  const activeRef = useRef(active)
-  const changingRef = useRef(changing)
-  activeRef.current = active
-  changingRef.current = changing
   // poster 优先用高清封面，未加载完时沿用缩图。
   const poster = previewCover || slide.poster
   // 缩图尚未绘出时，用模糊图盖住播放器黑底。
@@ -175,13 +179,15 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
     }
     video.addEventListener("volumechange", syncMutedPreference)
 
-    // 切页时拦住误触，用户重试时重新加载出错的媒体。
+    // 切页时拦住误触，媒体出错后换一个请求 URL，避开浏览器缓存的失败请求。
     video.play = () => {
-      if (!activeRef.current || changingRef.current) {
+      if (!active || changing) {
         return Promise.resolve()
       }
-      if (video.error) {
-        video.load()
+      if (video.error || video.networkState === video.NETWORK_NO_SOURCE) {
+        const retryUrl = new URL(slide.src, window.location.href)
+        retryUrl.searchParams.set("_video_retry", String(Date.now()))
+        video.src = retryUrl.href
       }
       return play()
     }
@@ -237,6 +243,7 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
     <div
       className="photo-video relative shrink-0 overflow-hidden"
       style={{ width, height }}
+      data-playback-failed={failed ? "" : undefined}
       onPointerDown={handlePointerDown}
       onKeyDown={handleKeyDown}
     >
@@ -290,8 +297,10 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
                 loop
                 playsInline
                 aria-label={slide.alt}
+                onError={() => setFailedSrc(slide.src)}
+                onPlaying={() => setFailedSrc(null)}
               />
-              <CenterPlayButton videoRef={videoRef} />
+              <CenterPlayButton videoRef={videoRef} failed={failed} />
               <BufferingIndicator className="photo-video-buffering pointer-events-none absolute inset-0 z-30 hidden items-center justify-center data-[visible]:flex">
                 <LoaderCircle className="h-6 w-6 animate-spin text-white drop-shadow-md" aria-hidden="true" />
               </BufferingIndicator>
