@@ -12,6 +12,7 @@ import { useAlbumStore } from "@/store/album-store"
 import { usePhotoStore } from "@/store/photo-store"
 import { useStorageStore } from "@/store/storage-store"
 import { SettingListStyleEnum } from "@/server/enums/setting-enum"
+import { UserTypeEnum } from "@/server/enums/user-enum"
 
 const PhotoUploadDialog = dynamic(
   () => import("@/components/photo/photo-upload-dialog").then((mod) => mod.PhotoUploadDialog),
@@ -119,7 +120,7 @@ function Provider({ children, defaultSidebarOpen, initialUserInfo, title, listSt
     <AppContext.Provider value={value}>
       <TooltipProvider>
         {children}
-        <PhotoUploadDialog />
+        <PhotoUploadDialog readOnly={userInfo?.type === UserTypeEnum.DEMO} />
       </TooltipProvider>
     </AppContext.Provider>
   )

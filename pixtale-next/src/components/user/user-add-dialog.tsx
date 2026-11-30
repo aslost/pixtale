@@ -47,8 +47,10 @@ function createUserForm(user?: UserVo | null): UserForm {
 // 渲染新增或编辑用户弹窗，并在确认后把用户信息交给父组件保存。
 export function UserAddDialog({ title, open, user, onOpenChange, onUserConfirm }: UserAddDialogProps) {
   const t = useTranslations("users")
-  // 仅在新增用户且环境变量开启时显示演示用户类型。
-  const showDemoUser = process.env.NEXT_PUBLIC_DEMO_MODE === "true"
+  // 新增时由环境变量控制，编辑时仅为已有演示用户保留该类型。
+  const showDemoUser = user
+    ? user.type === UserTypeEnum.DEMO
+    : process.env.NEXT_PUBLIC_DEMO_MODE === "true"
   // userTypeLabels 保存用户类型对应的本地化显示文案。
   const userTypeLabels: Record<number, string> = {
     [UserTypeEnum.ADMIN]: t("admin"),
@@ -57,7 +59,7 @@ export function UserAddDialog({ title, open, user, onOpenChange, onUserConfirm }
   }
   // userTypeOptions 根据当前模式筛选并生成用户类型选项。
   const userTypeOptions = UserTypeOptions
-    .filter(({ value }) => user || value !== UserTypeEnum.DEMO || showDemoUser)
+    .filter(({ value }) => value !== UserTypeEnum.DEMO || showDemoUser)
     .map((option) => ({ ...option, label: userTypeLabels[option.value] }))
   // resetTimerRef 保存关闭动画结束后重置表单的定时器。
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
