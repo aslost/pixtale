@@ -87,6 +87,7 @@ export function AlbumSelectDialog({ open, onOpenChange, onAlbumSelect }: AlbumSe
                 <ItemMedia variant="image" className="size-14 rounded-md">
                   {album.thumbnail ? (
                     <img
+                      crossOrigin="anonymous"
                       src={album.thumbnail}
                       alt={album.name}
                     />

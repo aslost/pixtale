@@ -460,7 +460,7 @@ async function runDirectories(
 
         const missing = await runLoggedEvent(
           directory.name,
-          "检查文件差异",
+          "远程差异检查",
           item.path,
           () =>
             retryRequest(() =>

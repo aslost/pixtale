@@ -180,6 +180,7 @@ export function PhotoCard({
       ) : shouldRenderImage ? (
         <img
           ref={imageRef}
+          crossOrigin="anonymous"
           src={src}
           alt={data.name}
           draggable={false}

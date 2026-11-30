@@ -261,6 +261,7 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
       )}
       {slide.poster && (
         <img
+          crossOrigin="anonymous"
           src={slide.poster}
           alt=""
           draggable={false}
@@ -273,6 +274,7 @@ export default function PhotoVideo({ slide, rect, active, offset }: {
       )}
       {previewCover && previewCover !== slide.poster && (
         <img
+          crossOrigin="anonymous"
           src={previewCover}
           alt={slide.alt}
           draggable={false}
