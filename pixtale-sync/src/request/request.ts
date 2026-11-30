@@ -16,7 +16,7 @@ export type RequestConfig = AxiosRequestConfig & {
   showError?: boolean;
 };
 
-const apiTimeout = 30_000;
+const apiTimeout = 15_000;
 
 const request = axios.create({
   timeout: apiTimeout,
@@ -27,7 +27,7 @@ const request = axios.create({
 });
 
 request.interceptors.request.use(async (config) => {
-  // 上传接口使用设置里的超时，其余接口固定 30 秒。
+  // 上传接口使用设置里的超时，其余接口固定 15 秒。
   config.timeout = apiTimeout;
   if (config.url === "/api/photo/add") {
     const settings = await settingsService.get();

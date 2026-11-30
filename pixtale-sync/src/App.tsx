@@ -53,8 +53,8 @@ import { logRefreshIntervals, useLogStore } from "./store/log";
 
 type PageKey = "tasks" | "logs" | "settings";
 
-// macOS 使用系统标题栏，其他平台显示应用内标题栏。
-const hasNativeTitleBar = navigator.userAgent.includes("Macintosh");
+// macOS 的标题栏由系统布局，WebView 从标题栏下方开始。
+const isMac = navigator.userAgent.includes("Macintosh");
 
 const items = [
   { key: "tasks" as const, icon: List, label: "同步任务" },
@@ -196,11 +196,11 @@ function App() {
   }
 
   return (
-    <SidebarProvider className={hasNativeTitleBar ? "h-svh min-h-0" : "h-svh min-h-0 pt-8"}>
-      {!hasNativeTitleBar && <TitleBar />}
+    <SidebarProvider className={isMac ? "h-svh min-h-0" : "h-svh min-h-0 pt-8"}>
+      <TitleBar isMac={isMac} />
       <Sidebar
         collapsible="icon"
-        className={hasNativeTitleBar ? undefined : "top-8 h-[calc(100svh-2rem)]"}
+        className={isMac ? undefined : "top-8 h-[calc(100svh-2rem)]"}
       >
         <SidebarContent className="pt-2">
           <SidebarGroup>
@@ -244,7 +244,7 @@ function App() {
           />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset className={`min-w-0 overflow-hidden bg-background ${hasNativeTitleBar ? "h-svh" : "h-[calc(100svh-2rem)]"}`}>
+      <SidebarInset className={`min-w-0 overflow-hidden bg-background ${isMac ? "h-svh" : "h-[calc(100svh-2rem)]"}`}>
         <SiteHeader
           title={titles[page]}
           actions={page === "tasks" ? (

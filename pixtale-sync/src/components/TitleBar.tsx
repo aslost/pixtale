@@ -20,8 +20,18 @@ function hideWindow() {
   return appWindow.hide();
 }
 
-/** 渲染带指定背景色的桌面窗口标题栏。 */
-export default function TitleBar() {
+/** 渲染自定义标题栏，或在 macOS 原生标题栏下方绘制分割线。 */
+export default function TitleBar({ isMac }: { isMac: boolean }) {
+  if (isMac) {
+    return (
+      <div
+        aria-hidden="true"
+        className="fixed inset-x-0 top-0 z-50 border-b border-border"
+        style={{ pointerEvents: "none" }}
+      />
+    );
+  }
+
   return (
     <div
       data-tauri-drag-region
