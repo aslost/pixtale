@@ -1,8 +1,8 @@
-import type { AnyD1Database } from 'drizzle-orm/d1'
-
 // vinext / workerd 通过 cloudflare:workers 暴露绑定；本地类型在生成 .cloudflare/types 前先用这份声明。
 
 declare module 'cloudflare:workers' {
+  import type { AnyD1Database } from 'drizzle-orm/d1'
+
   export const env: {
     DB: AnyD1Database
     KV: {
