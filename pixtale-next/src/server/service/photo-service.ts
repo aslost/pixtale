@@ -36,7 +36,7 @@ import { processPhotoImages } from '@/server/lib/photo-process';
 import { parseUploadedExif, readPhotoExif, type UploadedExifMeta } from '@/server/lib/photo-exif';
 import { type Exif, exifTab } from '@/server/entity/exif';
 import { exifService } from '@/server/service/exif-service';
-import { buildPhotoKey, buildPreviewKey, buildThumbnailKey } from '@/server/lib/photo-path';
+import { buildPhotoKey, buildPreviewKey, buildThumbnailKey, isValidPhotoFileName } from '@/server/lib/photo-path';
 import { type File as PhotoFile, fileTab } from '@/server/entity/file';
 import { fileService } from '@/server/service/file-service';
 import { FileTypeEnum } from '@/server/enums/file-enum';
@@ -316,12 +316,16 @@ const photoService = {
   },
 
   // 根据原文件名生成存储 key，若 key 已存在则在扩展名前追加时间戳。
-  async resolvePhotoKey(userId: string, name: string) {
+  async resolvePhotoKey(userId: string, name: string): Promise<string> {
 
     const trimmedName = name.trim();
 
     if (!trimmedName) {
       throw new BizError('photo.fileNameRequired');
+    }
+
+    if (!isValidPhotoFileName(trimmedName)) {
+      throw new BizError('photo.uploadInvalid');
     }
 
     let key = buildPhotoKey(userId, trimmedName);
@@ -525,7 +529,9 @@ const photoService = {
       ? { photoId, exif, latitude, longitude, altitude }
       : null;
 
-    // 三张表使用同一批次或事务写入。
+    const albumPhotoRow = albumId ? { id: createId(), photoId, albumId } : null;
+
+    // 照片、文件、Exif 和相册关联一起提交，避免新照片短暂出现在默认相册。
     let photo: Photo;
     let files: PhotoFile[];
 
@@ -533,9 +539,12 @@ const photoService = {
 
       const insertPhoto = writeOrm.insert(photoTab).values(photoRow).returning();
       const insertFiles = writeOrm.insert(fileTab).values(fileRows).returning();
-      const [[savedPhoto], savedFiles] = exifRow
-        ? await writeOrm.batch([insertPhoto, insertFiles, writeOrm.insert(exifTab).values(exifRow)])
-        : await writeOrm.batch([insertPhoto, insertFiles]);
+      const [[savedPhoto], savedFiles] = await writeOrm.batch([
+        insertPhoto,
+        insertFiles,
+        ...(exifRow ? [writeOrm.insert(exifTab).values(exifRow)] : []),
+        ...(albumPhotoRow ? [writeOrm.insert(albumPhotoTab).values(albumPhotoRow)] : []),
+      ]);
 
       photo = savedPhoto;
       files = savedFiles;
@@ -550,19 +559,16 @@ const photoService = {
           tx.insert(exifTab).values(exifRow).run();
         }
 
+        if (albumPhotoRow) {
+          tx.insert(albumPhotoTab).values(albumPhotoRow).run();
+        }
+
         return [savedPhoto, savedFiles];
       });
     }
 
     if (direct) {
       await storageService.deleteTmp([key, preview, thumbnail], userId);
-    }
-
-    if (albumId) {
-      await albumService.addPhoto({
-        albumIds: [albumId],
-        photoIds: [photo.photoId]
-      }, userId);
     }
 
     const domain = formatHttpUrl(fileStorage.domain);
@@ -574,10 +580,10 @@ const photoService = {
   },
 
   // 校验直传键属于当前用户，且高清图、缩略图路径与照片 id 一致。
-  assertDirectUpload(userId: string, direct: NonNullable<PhotoUpload['direct']>) {
-    const prefix = `photos/${userId}/`;
+  assertDirectUpload(userId: string, direct: NonNullable<PhotoUpload['direct']>): void {
+    const prefix = buildPhotoKey(userId, '');
 
-    if (!direct.photoId || !direct.key.startsWith(prefix) || direct.key.includes('..')) {
+    if (!direct.photoId || !direct.key.startsWith(prefix) || !isValidPhotoFileName(direct.key.slice(prefix.length))) {
       throw new BizError('photo.uploadInvalid');
     }
 
@@ -706,16 +712,24 @@ const photoService = {
       await storage.delete(keys, fileStorage.storageId);
     }
 
-    await orm.delete(albumPhotoTab)
-      .where(inArray(albumPhotoTab.photoId, photoIds));
+    // 将相册关联、文件记录和照片一起删除，任一语句失败时整批回滚。
+    const albumFilter = inArray(albumPhotoTab.photoId, photoIds);
+    const fileFilter = inArray(fileTab.photoId, photoIds);
+    const photoFilter = and(eq(photoTab.userId, userId), inArray(photoTab.photoId, photoIds));
 
-    await fileService.deleteByPhotoIds(photoIds);
-
-    await orm.delete(photoTab)
-      .where(and(
-        eq(photoTab.userId, userId),
-        inArray(photoTab.photoId, photoIds)
-      ));
+    if (isEdgeRuntime()) {
+      await writeOrm.batch([
+        writeOrm.delete(albumPhotoTab).where(albumFilter),
+        writeOrm.delete(fileTab).where(fileFilter),
+        writeOrm.delete(photoTab).where(photoFilter),
+      ]);
+    } else {
+      orm.transaction((tx) => {
+        tx.delete(albumPhotoTab).where(albumFilter).run();
+        tx.delete(fileTab).where(fileFilter).run();
+        tx.delete(photoTab).where(photoFilter).run();
+      });
+    }
   },
 
   // 按用户 id 或存储 id 分批删除关联照片，并按系统设置决定是否删除远端文件。

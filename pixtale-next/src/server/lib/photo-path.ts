@@ -5,6 +5,13 @@ function formatPhotoDate(takenTime: string): string {
   return takenTime.slice(0, 10);
 }
 
+// 原图只能使用单个文件名，允许名称中包含连续的句点。
+function isValidPhotoFileName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed !== '' && trimmed !== '.' && trimmed !== '..'
+    && !name.includes('/') && !name.includes('\\') && !name.includes('\0');
+}
+
 // 生成原图存储路径：photos/userId/文件名。
 function buildPhotoKey(userId: string, fileName: string): string {
   return `photos/${userId}/${fileName}`;
@@ -25,4 +32,4 @@ function buildThumbnailKey(userId: string, photoId: string): string {
   return buildDerivedImageKey('thumbnails', userId, photoId, '.webp');
 }
 
-export { buildPhotoKey, buildPreviewKey, buildThumbnailKey, formatPhotoDate };
+export { buildPhotoKey, buildPreviewKey, buildThumbnailKey, formatPhotoDate, isValidPhotoFileName };
