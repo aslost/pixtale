@@ -19,7 +19,8 @@ class MediaStoreQuery {
 
   /// 一次扫出全部图片和视频相册，已按最新修改时间从新到旧排序。
   static Future<List<MediaStoreAlbum>> queryAlbums() async {
-    final rows = await _channel.invokeListMethod<Object>('queryAlbums') ?? const [];
+    final rows =
+        await _channel.invokeListMethod<Object>('queryAlbums') ?? const [];
     return [
       for (final row in rows)
         if (row is Map)
@@ -27,6 +28,7 @@ class MediaStoreQuery {
             id: '${row['id'] ?? ''}',
             name: '${row['name'] ?? ''}',
             modified: (row['modified'] as num?)?.toInt() ?? 0,
+            count: (row['count'] as num?)?.toInt(),
           ),
     ];
   }
@@ -39,9 +41,11 @@ class MediaStoreAlbum {
     required this.id,
     required this.name,
     required this.modified,
+    this.count,
   });
 
   final String id;
   final String name;
   final int modified;
+  final int? count;
 }

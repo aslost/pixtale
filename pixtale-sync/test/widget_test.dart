@@ -14,11 +14,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:pixtale_sync/pages/app_page.dart';
 import 'package:pixtale_sync/pages/task_page.dart';
 import 'package:pixtale_sync/services/task_service.dart';
+import 'package:pixtale_sync/services/photo_service.dart';
 import 'package:pixtale_sync/services/rule_service.dart';
 import 'package:pixtale_sync/services/sync_service.dart';
 import 'package:pixtale_sync/db/db.dart';
 import 'package:pixtale_sync/models/rule.dart';
 import 'package:pixtale_sync/models/task.dart';
+import 'package:pixtale_sync/models/photo.dart';
 import 'package:pixtale_sync/models/sync.dart';
 import 'package:pixtale_sync/models/user.dart';
 import 'package:pixtale_sync/services/user_service.dart';
@@ -43,32 +45,12 @@ void main() {
     testWidgets('任务封面加载时留白，${fails ? '读取失败' : '没有封面'}后显示占位图标', (tester) async {
       final tasks = DialogTaskService(database);
       await tasks.add(['a']);
-      final pending = Completer<Map<String, dynamic>>();
-      const channel = MethodChannel('com.fluttercandies/photo_manager');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        channel,
-        (call) async => switch (call.method) {
-          'requestPermissionExtend' || 'getPermissionState' => 3,
-          'fetchPathProperties' => {
-            'data': [
-              {'id': 'a', 'name': '旅行', 'assetCount': 0, 'isAll': false},
-            ],
-          },
-          'getAssetCountFromPath' => 0,
-          'getAssetListRange' => pending.future,
-          _ => null,
-        },
-      );
-      addTearDown(() {
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          channel,
-          null,
-        );
-      });
+      final pending = Completer<PhotoAlbumInfo>();
       await tester.pumpWidget(
         localizedApp(
           home: TaskPage(
             taskService: tasks,
+            photoService: _TaskPhotos(pending),
             syncService: WaitingSyncService(tasks),
           ),
         ),
@@ -93,7 +75,12 @@ void main() {
       if (fails) {
         pending.completeError(PlatformException(code: 'unavailable'));
       } else {
-        pending.complete({'data': []});
+        pending.complete(
+          const PhotoAlbumInfo(
+            album: PhotoAlbum(id: 'a', name: '旅行'),
+            count: 0,
+          ),
+        );
       }
       await tester.pumpAndSettle();
       expect(tester.widget<TaskCard>(find.byType(TaskCard)).coverReady, isTrue);
@@ -111,6 +98,40 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('任务封面滚动到附近再加载，回到顶部复用结果', (tester) async {
+    final tasks = DialogTaskService(database);
+    await tasks.add(List.generate(100, (i) => '$i'));
+    final photos = _TaskPhotos();
+    await tester.pumpWidget(
+      localizedApp(
+        home: TaskPage(
+          taskService: tasks,
+          photoService: photos,
+          syncService: WaitingSyncService(tasks),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tasks.requested, contains('0'));
+    expect(tasks.requested, isNot(contains('99')));
+    final scroll = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    // 分隔线和卡片高度不同，首次布局时最大滚动距离为估算值。
+    final stride =
+        tester.getTopLeft(find.byKey(const ValueKey('1'))).dy -
+        tester.getTopLeft(find.byKey(const ValueKey('0'))).dy;
+    scroll.jumpTo(99 * stride);
+    await tester.pumpAndSettle();
+    expect(tasks.requested, contains('99'));
+    expect(tasks.requested, isNot(contains('50')));
+    expect(photos.requested, tasks.requested);
+    tasks.requested.clear();
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(tasks.requested, isNot(contains('0')));
+  });
 
   testWidgets('添加任务时读取本地规则，选择相册并保存所选规则', (tester) async {
     final tasks = DialogTaskService(database);
@@ -785,6 +806,34 @@ Future<void> _pumpTaskPage(
   await tester.pumpAndSettle();
 }
 
+/// 为任务列表控制预览的返回时机，并记录实际访问的相册。
+class _TaskPhotos extends PhotoService {
+  /// 默认直接返回无封面相册。
+  _TaskPhotos([this.pending]);
+  final Completer<PhotoAlbumInfo>? pending;
+  final requested = <String>{};
+
+  /// 模拟已授权。
+  @override
+  Future<void> checkPermission() async {}
+
+  /// 按任务 ID 提供系统相册。
+  @override
+  Future<PhotoAlbum?> getPhotoAlbum(String id, {String? path}) async =>
+      PhotoAlbum(id: id, name: id);
+
+  /// 模拟耗时的封面读取。
+  @override
+  Future<PhotoAlbumInfo> getInfo(
+    PhotoAlbum album, {
+    bool imagesOnly = false,
+  }) async {
+    requested.add(album.id);
+    return pending?.future ??
+        Future.value(PhotoAlbumInfo(album: album, count: 1));
+  }
+}
+
 /// 隔离数据库线程，专注验证弹窗提交的任务字段。
 class DialogTaskService extends TaskService {
   /// 注入测试数据库，避免初始化平台默认连接。
@@ -812,9 +861,37 @@ class DialogTaskService extends TaskService {
     );
   }
 
+  /// 记录已进入视口的任务。
+  final requested = <String>{};
+
+  /// 读取内存封面。
+  @override
+  Future<Uint8List?> cachedCover(
+    String albumId, {
+    required User account,
+  }) async {
+    requested.add(albumId);
+    return records.firstWhere((task) => task.albumId == albumId).cover;
+  }
+
+  /// 模拟确认相册后的批量保存。
+  @override
+  Future<void> saveAlbums(
+    List<PhotoAlbum> albums, {
+    Rule? rule,
+    User? account,
+    bool replace = false,
+  }) async {
+    final ids = albums.map((album) => album.id).toSet();
+    if (replace) records.removeWhere((task) => !ids.contains(task.albumId));
+    ids.removeAll(records.map((task) => task.albumId));
+    await add(ids.toList(), rule: rule, account: account);
+  }
+
   /// 返回已提交的任务，供页面恢复卡片。
   @override
-  Future<List<Task>> list({User? account}) async => records;
+  Future<List<Task>> list({User? account, bool includeCovers = true}) async =>
+      records;
 
   /// 在内存中更新失效状态，与测试任务列表保持一致。
   @override
@@ -849,6 +926,7 @@ class DialogTaskService extends TaskService {
     required int photoCount,
     Uint8List? cover,
     User? account,
+    bool notify = true,
   }) async {
     final index = records.indexWhere((record) => record.albumId == albumId);
     if (index == -1) return;

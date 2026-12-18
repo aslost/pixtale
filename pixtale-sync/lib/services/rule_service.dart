@@ -15,38 +15,6 @@ class RuleService {
   static const _uuid = Uuid();
   final Db _database;
 
-  /// 登录事务中为尚无规则的账户创建默认规则，重复登录不改变已有规则。
-  Future<void> ensureDefault(
-    String userId, {
-    required Transaction transaction,
-  }) async {
-    final existing = await transaction.query(
-      'rule',
-      columns: ['id'],
-      where: 'user_id = ?',
-      whereArgs: [userId],
-      limit: 1,
-    );
-    if (existing.isNotEmpty) return;
-    final id = _uuid.v4();
-    final now = DateTime.now().toUtc();
-    await transaction.insert('rule', {
-      'id': id,
-      'user_id': userId,
-      'name': 'Default Rule',
-      'sort_time': now.millisecondsSinceEpoch ~/ 1000,
-    });
-    await _insertItem(
-      transaction,
-      id,
-      RuleFileType.any,
-      0,
-      200 * 1024 * 1024,
-      'local',
-      now.toIso8601String(),
-    );
-  }
-
   /// 返回当前账户的全部同步规则。
   Future<List<Rule>> list() => _read();
 

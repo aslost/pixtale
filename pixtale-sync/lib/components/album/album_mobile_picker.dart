@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
 import 'package:lpinyin/lpinyin.dart';
+import 'package:pixtale_sync/components/album/album_preview_queue.dart';
 import 'package:pixtale_sync/l10n/localizations.dart';
 import 'package:pixtale_sync/models/photo.dart';
 import 'package:pixtale_sync/models/task_preview.dart';
@@ -20,7 +21,7 @@ class AlbumMobilePicker extends StatefulWidget {
     this.photoService,
   });
 
-  /// 已添加的相册 ID，选择页不提供删除操作。
+  /// 当前任务中的相册 ID，打开时默认勾选。
   final Set<String> selectedIds;
 
   /// 可替换的本地照片服务。
@@ -41,20 +42,8 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
   /// 相册 ID 与系统相册实体的对应关系，供列表项按需读取预览。
   final Map<String, PhotoAlbum> _albumEntities = {};
 
-  /// 正在读取封面和数量的相册 ID。
-  final Set<String> _loadingPreviewIds = {};
-
-  /// 等待读取预览的相册，越新越靠前，优先当前屏幕。
-  final List<String> _pendingPreviewIds = [];
-
-  /// 同时读取封面的数量，避免快速滑动时把后面的请求堵在前面。
-  static const _maxPreviewLoads = 12;
-
-  /// 尚未开始的预览请求上限，只保留最近进入视口的相册。
-  static const _maxPendingPreviews = 48;
-
-  /// 已完成首次预览读取的相册 ID，避免列表重建时重复请求。
-  final Set<String> _loadedPreviewIds = {};
+  /// 列表项进入视口后按需读取。
+  late final _previews = AlbumPreviewQueue(_loadPreview, () => setState(() {}));
 
   /// 已知的媒体数量，排序时无需加载所有封面。
   final Map<String, int> _counts = {};
@@ -67,6 +56,9 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
 
   /// 合并重复的数量读取请求。
   Future<void>? _countOperation;
+
+  /// 旧版插件缺少合计数量时，先补齐统计再允许全选和确认。
+  bool _checkingCounts = false;
 
   /// 当前勾选的相册 ID。
   late final Set<String> _selectedIds = Set.of(widget.selectedIds);
@@ -86,24 +78,83 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
     _loadAlbums();
   }
 
+  /// 结束等待中的预览请求。
+  @override
+  void dispose() {
+    _previews.dispose();
+    super.dispose();
+  }
+
   // 事件处理
 
   /// 取消选择并返回任务页。
   void _cancel() => Navigator.of(context).pop();
 
-  /// 确认勾选并返回任务页。
-  void _confirm() {
-    final selected = _albums
-        .where((album) => _selectedIds.contains(album.albumId))
-        .map((album) => _albumEntities[album.albumId])
-        .whereType<PhotoAlbum>()
-        .toList();
+  /// 只补查没有数量的相册，复用排序的统计请求，避免批量加载封面。
+  Future<void> _ensureCounts() async {
+    setState(() => _checkingCounts = true);
+    try {
+      await (_countOperation ??= _loadCounts().whenComplete(
+        () => _countOperation = null,
+      ));
+    } finally {
+      if (mounted) setState(() => _checkingCounts = false);
+    }
+  }
+
+  /// 以最新数量返回勾选结果，忽略已清空的相册。
+  Future<void> _confirm() async {
+    if (_selectedIds.any((id) => !_counts.containsKey(id))) {
+      await _ensureCounts();
+      if (!mounted) return;
+      if (_selectedIds.any((id) => !_counts.containsKey(id))) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context).albumsLoadFailed),
+          ),
+        );
+        return;
+      }
+    }
+    final selected = <PhotoAlbum>[];
+    for (final preview in _albums) {
+      final id = preview.albumId;
+      final count = _counts[id] ?? 0;
+      if (!_selectedIds.contains(id) || count <= 0) continue;
+      final album = _albumEntities[id]!;
+      selected.add(
+        PhotoAlbum(
+          id: id,
+          name: album.name,
+          entity: album.entity,
+          directory: album.directory,
+          path: album.path,
+          mediaCount: count,
+        ),
+      );
+    }
     Navigator.of(context).pop(selected);
   }
 
-  /// 切换相册勾选状态，已添加的相册保持选中。
+  /// 选中范围包含屏幕外的相册。
+  bool get _allSelected =>
+      _albums.isNotEmpty && _selectedIds.length == _albumEntities.length;
+
+  /// 全选或清空整份列表，点击完成时才保存。
+  Future<void> _toggleAll() async {
+    if (_allSelected) {
+      setState(_selectedIds.clear);
+      return;
+    }
+    if (_counts.length < _albumEntities.length) {
+      await _ensureCounts();
+      if (!mounted) return;
+    }
+    setState(() => _selectedIds.addAll(_counts.keys));
+  }
+
+  /// 切换单个相册，包括已经添加的任务。
   void _toggleAlbum(String id) {
-    if (widget.selectedIds.contains(id)) return;
     setState(() {
       if (_selectedIds.contains(id)) {
         _selectedIds.remove(id);
@@ -147,7 +198,7 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
     ).toLowerCase(),
   );
 
-  /// 默认恢复服务返回的顺序；其他排序将空名称放末尾，再按规则比较。
+  /// 默认恢复服务返回的顺序，其他排序按数量或名称比较。
   void _sortAlbums() {
     if (_sort == _AlbumSort.original) {
       final previews = {for (final album in _albums) album.albumId: album};
@@ -157,9 +208,6 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
       return;
     }
     _albums.sort((first, second) {
-      if (first.albumName.isEmpty != second.albumName.isEmpty) {
-        return first.albumName.isEmpty ? 1 : -1;
-      }
       if (_sort.byCount) {
         final firstCount = _counts[first.albumId];
         final secondCount = _counts[second.albumId];
@@ -183,6 +231,7 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
   Future<void> _loadCounts() async {
     final pending = _albumEntities.values
         .where((album) => !_counts.containsKey(album.id))
+        .toList()
         .iterator;
 
     /// 每个读取者取下一个相册，页面关闭后停止追加请求。
@@ -192,7 +241,8 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
         try {
           final count = await _photoService.countMedia(album);
           if (!mounted) return;
-          setState(() => _counts[album.id] = count);
+          if (!_albumEntities.containsKey(album.id)) continue;
+          setState(() => _recordCount(album.id, count));
         } catch (error, stackTrace) {
           developer.log(
             'Failed to count album ${album.name}',
@@ -207,31 +257,38 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
     await Future.wait(List.generate(4, (_) => readNext()));
   }
 
+  /// 相册在查询后被清空时，同步移出列表、排序和全选范围。
+  void _recordCount(String id, int count) {
+    if (count > 0) {
+      _counts[id] = count;
+      return;
+    }
+    _counts.remove(id);
+    _selectedIds.remove(id);
+    _albumEntities.remove(id);
+    _albums.removeWhere((album) => album.albumId == id);
+  }
+
   /// 请求权限并加载相册名称，预览信息由列表项按需读取。
   Future<void> _loadAlbums() async {
     try {
       final albums = await _photoService.listAlbums();
       if (!mounted) return;
       setState(() {
-        _albums
-          ..clear()
-          ..addAll(
-            albums.map(
-              (album) => TaskPreview(
-                albumId: album.id,
-                albumName: album.name,
-                count: 0,
-              ),
+        for (final album in albums) {
+          if (!album.selectable) continue;
+          _albumEntities[album.id] = album;
+          final count = album.mediaCount;
+          if (count != null) _counts[album.id] = count;
+          _albums.add(
+            TaskPreview(
+              albumId: album.id,
+              albumName: album.name,
+              count: count ?? 0,
             ),
           );
-        _albumEntities
-          ..clear()
-          ..addEntries(albums.map((album) => MapEntry(album.id, album)));
-        _loadingPreviewIds.clear();
-        _pendingPreviewIds.clear();
-        _loadedPreviewIds.clear();
-        _counts.clear();
-        _nameKeys.clear();
+        }
+        _selectedIds.retainAll(_albumEntities.keys);
         _sortAlbums();
         _loading = false;
       });
@@ -255,52 +312,17 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
     }
   }
 
-  /// 为已进入列表视口的相册排队读取预览，最新进入的优先。
-  void _loadPreviewIfNeeded(String albumId) {
-    if (_loadingPreviewIds.contains(albumId) ||
-        _loadedPreviewIds.contains(albumId)) {
-      return;
-    }
-    if (_albumEntities[albumId] == null) return;
-    _pendingPreviewIds.remove(albumId);
-    _pendingPreviewIds.insert(0, albumId);
-    if (_pendingPreviewIds.length > _maxPendingPreviews) {
-      _pendingPreviewIds.removeRange(
-        _maxPendingPreviews,
-        _pendingPreviewIds.length,
-      );
-    }
-    _pumpPreviewLoads();
-  }
-
-  /// 最多同时读取十个封面，完成后继续领取当前优先队列。
-  void _pumpPreviewLoads() {
-    while (mounted &&
-        _loadingPreviewIds.length < _maxPreviewLoads &&
-        _pendingPreviewIds.isNotEmpty) {
-      final albumId = _pendingPreviewIds.removeAt(0);
-      if (_loadingPreviewIds.contains(albumId) ||
-          _loadedPreviewIds.contains(albumId)) {
-        continue;
-      }
-      final album = _albumEntities[albumId];
-      if (album == null) continue;
-      _loadingPreviewIds.add(albumId);
-      unawaited(_loadPreview(albumId, album));
-    }
-  }
-
   /// 更新单个相册的数量和封面，不阻塞整个选择列表。
-  Future<void> _loadPreview(String albumId, PhotoAlbum album) async {
+  Future<void> _loadPreview(String albumId) async {
+    final album = _albumEntities[albumId];
+    if (album == null) return;
     try {
       final preview = await _createPreview(album);
       if (!mounted) return;
       final index = _albums.indexWhere((item) => item.albumId == albumId);
       if (index == -1) return;
-      setState(() {
-        _albums[index] = preview;
-        _counts[albumId] = preview.count;
-      });
+      _albums[index] = preview;
+      _recordCount(albumId, preview.count);
     } catch (error, stackTrace) {
       developer.log(
         'Failed to load album preview for ${album.name}',
@@ -308,13 +330,6 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
         error: error,
         stackTrace: stackTrace,
       );
-    } finally {
-      _loadingPreviewIds.remove(albumId);
-      _loadedPreviewIds.add(albumId);
-      if (mounted) {
-        setState(() {});
-        _pumpPreviewLoads();
-      }
     }
   }
 
@@ -343,10 +358,7 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.chooseAlbums),
-        leading: IconButton(
-          onPressed: _cancel,
-          icon: const Icon(Icons.close),
-        ),
+        leading: IconButton(onPressed: _cancel, icon: const Icon(Icons.close)),
         actions: [
           MenuAnchor(
             menuChildren: [
@@ -364,7 +376,17 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
               icon: const Icon(Icons.sort),
             ),
           ),
-          TextButton(onPressed: _confirm, child: Text(l10n.done)),
+          IconButton(
+            tooltip: _allSelected ? l10n.deselectAll : l10n.selectAll,
+            onPressed: _albums.isEmpty || _checkingCounts ? null : _toggleAll,
+            icon: Icon(_allSelected ? Icons.deselect : Icons.select_all),
+          ),
+          TextButton(
+            onPressed: _loading || _checkingCounts || _error != null
+                ? null
+                : _confirm,
+            child: Text(l10n.done),
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -385,12 +407,9 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
               separatorBuilder: (_, _) => const Divider(height: 1, indent: 84),
               itemBuilder: (context, index) {
                 final preview = _albums[index];
-                _loadPreviewIfNeeded(preview.albumId);
-                final coverReady = _loadedPreviewIds.contains(preview.albumId);
+                _previews.request(preview.albumId);
+                final coverReady = _previews.ready(preview.albumId);
                 final selected = _selectedIds.contains(preview.albumId);
-                final alreadyAdded = widget.selectedIds.contains(
-                  preview.albumId,
-                );
                 return ListTile(
                   key: ValueKey(preview.albumId),
                   contentPadding: const EdgeInsets.symmetric(
@@ -416,9 +435,7 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
                     ),
                   ),
                   title: Text(
-                    preview.albumName.isEmpty
-                        ? l10n.unnamedAlbum
-                        : preview.albumName,
+                    preview.albumName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -430,11 +447,11 @@ class _AlbumMobilePickerState extends State<AlbumMobilePicker> {
                   ),
                   trailing: Checkbox(
                     value: selected,
-                    onChanged: alreadyAdded
+                    onChanged: _checkingCounts
                         ? null
                         : (_) => _toggleAlbum(preview.albumId),
                   ),
-                  onTap: alreadyAdded
+                  onTap: _checkingCounts
                       ? null
                       : () => _toggleAlbum(preview.albumId),
                 );

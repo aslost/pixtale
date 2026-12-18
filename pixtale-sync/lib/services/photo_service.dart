@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:media_store/media_store.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -88,16 +89,24 @@ class PhotoService {
     final total = imagesOnly
         ? await countImages(entity)
         : await count(album);
-    final assets = await entity.getAssetListRange(start: 0, end: 1);
     return PhotoAlbumInfo(
       album: album,
       count: total,
-      cover: assets.isEmpty
-          ? null
-          : await assets.first.thumbnailDataWithSize(
-              const ThumbnailSize(240, 240),
-            ),
+      cover: await _readCover(entity),
     );
+  }
+
+  /// 首条媒体或缩略图读取失败时显示占位图，保留已统计的相册数量。
+  Future<Uint8List?> _readCover(AssetPathEntity entity) async {
+    try {
+      final assets = await entity.getAssetListRange(start: 0, end: 1);
+      if (assets.isEmpty) return null;
+      return await assets.first.thumbnailDataWithSize(
+        const ThumbnailSize(240, 240),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 只读取照片和视频的合计数量，供选择列表排序，不加载封面。

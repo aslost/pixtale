@@ -120,6 +120,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chooseAlbums => 'Choose albums';
 
   @override
+  String get selectAll => 'Select all';
+
+  @override
+  String get deselectAll => 'Deselect all';
+
+  @override
   String get done => 'Done';
 
   @override

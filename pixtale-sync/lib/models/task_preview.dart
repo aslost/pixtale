@@ -17,6 +17,23 @@ class TaskPreview {
     this.isInvalid = false,
   });
 
+  /// 只替换当前卡片的媒体数据，保留加载期间更新的规则和进度。
+  TaskPreview withMedia({
+    required Uint8List? cover,
+    String? name,
+    int? count,
+  }) => TaskPreview(
+    albumId: albumId,
+    albumName: name ?? albumName,
+    count: count ?? this.count,
+    cover: cover,
+    completedCount: completedCount,
+    ruleName: ruleName,
+    ruleMissing: ruleMissing,
+    path: path,
+    isInvalid: isInvalid,
+  );
+
   /// 设备相册标识。
   final String albumId;
 

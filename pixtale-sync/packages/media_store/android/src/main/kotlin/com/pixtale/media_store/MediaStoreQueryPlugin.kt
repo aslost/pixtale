@@ -66,11 +66,26 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
         result.success(sizes)
     }
 
-    /// 一次扫出全部图片和视频相册，并记下每个相册最新的 DATE_MODIFIED。
+    /// 只为有图片或视频的具名相册建记录，同一次查询统计数量和最新修改时间。
     private fun queryAlbums(): List<Map<String, Any>> {
         val resolver = context?.contentResolver
             ?: throw IllegalStateException("MediaStore query is missing app context")
         val albums = LinkedHashMap<String, AlbumRow>()
+        // 与 PhotoService.albumFilter 的 photo_manager 默认条件一致，按有效媒体行建相册。
+        val type = MediaStore.Files.FileColumns.MEDIA_TYPE
+        val width = MediaStore.MediaColumns.WIDTH
+        val height = MediaStore.MediaColumns.HEIGHT
+        val duration = MediaStore.Video.VideoColumns.DURATION
+        val selection = """
+            ${MediaStore.MediaColumns.BUCKET_ID} IS NOT NULL
+            AND ${MediaStore.MediaColumns.BUCKET_DISPLAY_NAME} != ''
+            AND ${MediaStore.MediaColumns.DATE_ADDED} BETWEEN 0 AND ?
+            AND (
+                ($type = ? AND $width BETWEEN 1 AND 100000 AND $height BETWEEN 1 AND 100000)
+                OR ($type = ? AND $width BETWEEN 0 AND 100000 AND $height BETWEEN 0 AND 100000
+                    AND $duration BETWEEN 0 AND 86400000)
+            )
+        """.trimIndent()
         resolver.query(
             MediaStore.Files.getContentUri("external"),
             arrayOf(
@@ -78,8 +93,9 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
                 MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
                 MediaStore.MediaColumns.DATE_MODIFIED,
             ),
-            "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)",
+            selection,
             arrayOf(
+                (System.currentTimeMillis() / 1000).toString(),
                 MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
                 MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
             ),
@@ -93,15 +109,15 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
             while (cursor.moveToNext()) {
                 val id = cursor.bucketId(idIndex)
                 if (id.isEmpty()) continue
-                val name = cursor.getString(nameIndex).orEmpty()
+                val name = cursor.getString(nameIndex)
+                if (name.isNullOrBlank()) continue
                 val modified =
                     if (cursor.isNull(modifiedIndex)) 0L else cursor.getLong(modifiedIndex)
-                val current = albums[id]
-                if (current == null || modified > current.modified) {
-                    albums[id] =
-                        AlbumRow(id, name.ifEmpty { current?.name.orEmpty() }, modified)
-                } else if (current.name.isEmpty() && name.isNotEmpty()) {
-                    current.name = name
+                val album = albums.getOrPut(id) { AlbumRow(id, name, modified) }
+                album.count++
+                if (modified > album.modified) {
+                    album.name = name
+                    album.modified = modified
                 }
             }
         }
@@ -112,6 +128,7 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
                     "id" to album.id,
                     "name" to album.name,
                     "modified" to album.modified,
+                    "count" to album.count,
                 )
             }
     }
@@ -125,7 +142,8 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
     private class AlbumRow(
         val id: String,
         var name: String,
-        val modified: Long,
+        var modified: Long,
+        var count: Int = 0,
     )
 }
 

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:pixtale_sync/l10n/localizations.dart';
 import 'package:pixtale_sync/components/album/album_desktop_picker.dart';
 import 'package:pixtale_sync/components/album/album_mobile_picker.dart';
+import 'package:pixtale_sync/components/album/album_preview_queue.dart';
 import 'package:pixtale_sync/components/common/app_notice.dart';
 import 'package:pixtale_sync/components/task/task_card.dart';
 import 'package:pixtale_sync/models/photo.dart';
@@ -31,6 +32,7 @@ class TaskPage extends StatefulWidget {
   const TaskPage({
     super.key,
     this.taskService,
+    this.photoService,
     this.ruleService,
     this.syncService,
     this.sync,
@@ -38,6 +40,9 @@ class TaskPage extends StatefulWidget {
 
   /// 可注入的持久化服务。
   final TaskService? taskService;
+
+  /// 任务预览和选择页共用的照片来源。
+  final PhotoService? photoService;
 
   /// 可注入的本地规则服务。
   final RuleService? ruleService;
@@ -60,8 +65,11 @@ class _TaskPageState extends State<TaskPage> {
   /// 任务卡片及来源相册预览。
   final List<TaskPreview> _tasks = [];
 
-  /// 已完成封面读取的任务，无缓存且未完成时显示白色空白。
-  final Set<String> _loadedCoverIds = {};
+  /// 只为进入视口的任务读取封面和媒体数量。
+  AlbumPreviewQueue? _previews;
+
+  /// 按任务 ID 定位卡片，避免加载每张封面时遍历整个列表。
+  final _indices = <String, int>{};
 
   /// 当前是否正从系统图库读取数据。
   bool _loading = false;
@@ -92,7 +100,8 @@ class _TaskPageState extends State<TaskPage> {
   late final bool _ownsSync = widget.sync == null;
 
   /// 当前平台的本地照片来源。
-  late final PhotoService _photos = PhotoService.create();
+  late final PhotoService _photos =
+      widget.photoService ?? PhotoService.create();
 
   /// 当前列表所属账户。
   User? _account;
@@ -119,6 +128,7 @@ class _TaskPageState extends State<TaskPage> {
   /// 页面释放时取消同步并移除状态监听。
   @override
   void dispose() {
+    _previews?.dispose();
     _sync.removeListener(_onSyncChanged);
     UserService.changes.removeListener(_onAccountChanged);
     RuleService.changes.removeListener(_onTaskStateChanged);
@@ -136,7 +146,10 @@ class _TaskPageState extends State<TaskPage> {
     if (account == null) return;
     final version = _taskVersion;
     try {
-      final records = await _service.list(account: account);
+      final records = await _service.list(
+        account: account,
+        includeCovers: false,
+      );
       if (!mounted || version != _taskVersion || !_isCurrentAccount(account)) {
         return;
       }
@@ -146,13 +159,15 @@ class _TaskPageState extends State<TaskPage> {
           final current = _tasks[index];
           final task = byId[current.albumId];
           if (task == null) continue;
+          if (current.count != task.photoCount ||
+              current.isInvalid != task.isInvalid) {
+            _previews?.invalidate(current.albumId);
+          }
           _tasks[index] = TaskPreview(
             albumId: current.albumId,
             albumName: task.albumName,
             count: task.photoCount,
-            cover: _sameCover(current.cover, task.cover)
-                ? current.cover
-                : task.cover,
+            cover: current.cover,
             completedCount: current.completedCount,
             ruleName: _ruleName(task),
             ruleMissing: _ruleMissing(task),
@@ -177,7 +192,8 @@ class _TaskPageState extends State<TaskPage> {
     setState(() {
       _account = null;
       _tasks.clear();
-      _loadedCoverIds.clear();
+      _previews?.dispose();
+      _indices.clear();
       _sync.progress.clear();
       _loading = true;
     });
@@ -225,7 +241,7 @@ class _TaskPageState extends State<TaskPage> {
 
   /// 复用规则选择弹窗，保存目标规则后静默更新卡片。
   Future<void> _editTask(String albumId, User account) async {
-    final records = await _service.list(account: account);
+    final records = await _service.list(account: account, includeCovers: false);
     if (!mounted || !_isCurrentAccount(account)) return;
     final task = records.where((item) => item.albumId == albumId).firstOrNull;
     if (task == null) return;
@@ -302,105 +318,42 @@ class _TaskPageState extends State<TaskPage> {
     final isDesktop =
         Platform.environment['FLUTTER_TEST'] != 'true' &&
         (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
-    if (isDesktop) {
-      await _openDesktopAlbumPicker(rule, account);
+    final ids = _indices.keys.toSet();
+    final selected = isDesktop
+        ? await AlbumDesktopPicker.pickAlbums(selectedIds: ids)
+        : await Navigator.of(context).push<List<PhotoAlbum>>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  AlbumMobilePicker(selectedIds: ids, photoService: _photos),
+            ),
+          );
+    if (selected == null ||
+        (isDesktop && selected.isEmpty) ||
+        !mounted ||
+        !_isCurrentAccount(account)) {
       return;
     }
-
-    final selected = await Navigator.of(context).push<List<PhotoAlbum>>(
-      MaterialPageRoute(
-        builder: (_) => AlbumMobilePicker(
-          selectedIds: _tasks.map((preview) => preview.albumId).toSet(),
-          photoService: _photos,
-        ),
-      ),
-    );
-    if (selected == null || !mounted || !_isCurrentAccount(account)) return;
-
-    // Navigator 返回结果早于反向动画完成，延后刷新避免和转场争用主线程。
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (!mounted || !_isCurrentAccount(account)) return;
     setState(() => _editing = true);
     try {
-      await _service.add(
-        selected.map((album) => album.id).toList(),
+      await _service.saveAlbums(
+        selected,
         rule: rule,
         account: account,
+        replace: !isDesktop,
       );
-      final paths = <String, String?>{
-        for (final album in selected)
-          if (album.path != null) album.id: album.path,
-      };
-      await _service.updatePaths(paths, account: account);
       if (!mounted || !_isCurrentAccount(account)) return;
       await _refreshTasks();
     } catch (error, stackTrace) {
       developer.log(
-        'Failed to save selected photo albums',
+        'Failed to save selected albums',
         name: 'pixtale_sync.gallery',
         error: error,
         stackTrace: stackTrace,
       );
-      if (mounted) _showMessage(AppLocalizations.of(context).addAlbumsFailed);
-    } finally {
-      if (mounted) setState(() => _editing = false);
-    }
-  }
-
-  /// 在桌面端直接选择一个媒体文件夹并保存为任务。
-  Future<void> _openDesktopAlbumPicker(Rule rule, User account) async {
-    final selected = await AlbumDesktopPicker.pickAlbums(
-      selectedIds: _tasks.map((preview) => preview.albumId).toSet(),
-    );
-    if (selected.isEmpty || !mounted || !_isCurrentAccount(account)) return;
-
-    setState(() => _editing = true);
-    try {
-      await _service.add(
-        selected.map((album) => album.id).toList(),
-        rule: rule,
-        account: account,
-      );
-      await _service.updatePaths({
-        for (final album in selected) album.id: album.path,
-      }, account: account);
-      for (final album in selected) {
-        if (!mounted || !_isCurrentAccount(account)) return;
-        await _service.updateInfo(
-          album.id,
-          albumName: album.name,
-          photoCount: 0,
-          cover: null,
-          account: account,
-        );
-        try {
-          final info = await _photos.getInfo(album);
-          await _service.updateInfo(
-            album.id,
-            albumName: album.name,
-            photoCount: info.count,
-            cover: info.cover,
-            account: account,
-          );
-        } catch (error, stackTrace) {
-          developer.log(
-            'Cannot load selected folder preview ${album.path}',
-            name: 'pixtale_sync.gallery',
-            error: error,
-            stackTrace: stackTrace,
-          );
-        }
+      if (mounted) {
+        final l10n = AppLocalizations.of(context);
+        _showMessage(isDesktop ? l10n.addFolderFailed : l10n.addAlbumsFailed);
       }
-      if (!mounted || !_isCurrentAccount(account)) return;
-      await _refreshTasks();
-    } catch (error, stackTrace) {
-      developer.log(
-        'Failed to save selected desktop folders',
-        name: 'pixtale_sync.gallery',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      if (mounted) _showMessage(AppLocalizations.of(context).addFolderFailed);
     } finally {
       if (mounted) setState(() => _editing = false);
     }
@@ -434,104 +387,92 @@ class _TaskPageState extends State<TaskPage> {
     }
   }
 
-  /// 从数据库读取任务缓存并立即渲染，再异步刷新最新信息。
+  /// 先恢复轻量的任务列表，封面与最新数量由卡片进入视口时读取。
   Future<void> _refreshTasks() async {
     final version = _taskVersion;
     final account = await _service.currentUser();
     final records = account == null
         ? <Task>[]
-        : await _service.list(account: account);
-    if (mounted && version == _taskVersion) {
-      setState(() {
-        _account = account;
-        _loadedCoverIds.retainAll(records.map((task) => task.albumId));
-        _tasks
-          ..clear()
-          ..addAll(records.map(_previewFromTask));
-      });
-      if (account != null) {
-        unawaited(_refreshLatestTasks(records, account, version));
-      }
-    }
-  }
+        : await _service.list(account: account, includeCovers: false);
+    if (!mounted || version != _taskVersion) return;
+    final previous = {for (final task in _tasks) task.albumId: task.cover};
+    _previews?.dispose();
+    Future<void>? permission;
+    late final AlbumPreviewQueue queue;
+    queue = AlbumPreviewQueue((id) async {
+      if (account == null) return;
+      final index = _indices[id]!;
+      final record = records[index];
 
-  /// 逐项读取系统相册并静默更新本地缓存和当前卡片。
-  Future<void> _refreshLatestTasks(
-    List<Task> records,
-    User account,
-    int version,
-  ) async {
-    if (records.isEmpty) return;
-    try {
-      await _photos.checkPermission();
-    } catch (_) {
-      if (mounted && version == _taskVersion) {
-        setState(() {
-          _loadedCoverIds.addAll(records.map((task) => task.albumId));
-        });
-      }
-      return;
-    }
-
-    for (final record in records) {
-      if (!mounted || version != _taskVersion) return;
+      /// 切换账号或重排任务后，旧请求不得覆盖新卡片。
+      bool current() =>
+          mounted && _previews == queue && version == _taskVersion;
       try {
+        final cached = await _service.cachedCover(id, account: account);
+        if (!current()) return;
+        if (!_sameCover(cached, _tasks[index].cover)) {
+          setState(
+            () => _tasks[index] = _tasks[index].withMedia(cover: cached),
+          );
+        }
+        await (permission ??= _photos.checkPermission());
+        if (!current()) return;
         final album = await _service.readAlbum(
           record,
           _photos,
           account: account,
         );
+        if (!current()) return;
         final info = await _photos.getInfo(album);
-        if (!mounted || version != _taskVersion) return;
+        if (!current()) return;
+        final preview = _tasks[index];
+        if (preview.albumName == info.album.name &&
+            preview.count == info.count &&
+            _sameCover(preview.cover, info.cover)) {
+          return;
+        }
         await _service.updateInfo(
-          record.albumId,
+          id,
           albumName: info.album.name,
           photoCount: info.count,
           cover: info.cover,
           account: account,
+          notify: false,
         );
-        if (!mounted || version != _taskVersion) return;
-        final index = _tasks.indexWhere(
-          (item) => item.albumId == record.albumId,
-        );
-        if (index == -1) continue;
-        final current = _tasks[index];
-        final next = TaskPreview(
-          albumId: info.album.id,
-          albumName: info.album.name,
+        if (!current()) return;
+        _tasks[index] = _tasks[index].withMedia(
+          cover: info.cover,
+          name: info.album.name,
           count: info.count,
-          cover: _sameCover(current.cover, info.cover)
-              ? current.cover
-              : info.cover,
-          completedCount: current.completedCount,
-          ruleName: current.ruleName,
-          ruleMissing: current.ruleMissing,
-          path: info.album.path,
         );
-        if (_samePreview(current, next)) continue;
-        setState(() => _tasks[index] = next);
       } catch (error, stackTrace) {
-        // 已删除或无法访问的相册不阻断其他记录刷新。
         developer.log(
-          'Cannot refresh saved album ${record.albumId}',
+          'Cannot refresh saved album $id',
           name: 'pixtale_sync.gallery',
           error: error,
           stackTrace: stackTrace,
         );
-      } finally {
-        if (mounted && version == _taskVersion) {
-          setState(() => _loadedCoverIds.add(record.albumId));
-        }
       }
-    }
+    }, () => setState(() {}));
+    setState(() {
+      _previews = queue;
+      _account = account;
+      _indices.clear();
+      _tasks.clear();
+      for (final record in records) {
+        _indices[record.albumId] = _tasks.length;
+        _tasks.add(_previewFromTask(record, previous[record.albumId]));
+      }
+      _sync.progress.removeWhere((id, _) => !_indices.containsKey(id));
+    });
   }
 
   /// 将任务表中的缓存转换为可直接渲染的卡片数据。
-  TaskPreview _previewFromTask(Task task) => TaskPreview(
+  TaskPreview _previewFromTask(Task task, Uint8List? cover) => TaskPreview(
     albumId: task.albumId,
     albumName: task.albumName,
     count: task.photoCount,
-    cover: task.cover,
+    cover: cover,
     completedCount: task.completedCount,
     ruleName: _ruleName(task),
     ruleMissing: _ruleMissing(task),
@@ -559,14 +500,6 @@ class _TaskPageState extends State<TaskPage> {
       if (first[index] != second[index]) return false;
     }
     return true;
-  }
-
-  /// 判断后台刷新是否真的改变了卡片展示内容。
-  bool _samePreview(TaskPreview first, TaskPreview second) {
-    return first.albumName == second.albumName &&
-        first.count == second.count &&
-        first.isInvalid == second.isInvalid &&
-        _sameCover(first.cover, second.cover);
   }
 
   /// 添加和卡片操作共用一条同步拦截提示。
@@ -625,9 +558,10 @@ class _TaskPageState extends State<TaskPage> {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final preview = _tasks[index];
+                _previews!.request(preview.albumId);
                 final progress = _sync.progress[preview.albumId];
                 return TaskCard(
-                  coverReady: _loadedCoverIds.contains(preview.albumId),
+                  coverReady: _previews!.ready(preview.albumId),
                   key: ValueKey(preview.albumId),
                   preview: preview,
                   completed: progress?.completed ?? preview.completedCount,

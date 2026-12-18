@@ -3,11 +3,10 @@ import 'package:pixtale_sync/models/storage.dart';
 import 'package:pixtale_sync/models/user.dart';
 import 'package:pixtale_sync/request/storage.dart' as storage_request;
 import 'package:pixtale_sync/request/user.dart' as user_request;
-import 'package:pixtale_sync/services/rule_service.dart';
 import 'package:pixtale_sync/services/storage_service.dart';
 import 'package:pixtale_sync/services/user_service.dart';
 
-// 登录成功后一次性保存账户、远端存储及默认规则，再通知页面刷新。
+// 登录成功后一次性保存账户和远端存储，再通知页面刷新。
 
 /// 用户登录与该账户本地数据的初始化。
 class AuthService {
@@ -42,11 +41,9 @@ class AuthService {
     final List<Storage> storages = await storage_request.listStorages(user);
     final users = UserService(database: _database);
     final storageService = StorageService(database: _database);
-    final rules = RuleService(database: _database);
     await (await _database.database).transaction((txn) async {
       await users.add(user, transaction: txn);
       await storageService.save(storages, account: user, transaction: txn);
-      await rules.ensureDefault(user.userId, transaction: txn);
     });
     UserService.changes.value++;
     StorageService.notifyChanged();

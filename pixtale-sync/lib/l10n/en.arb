@@ -36,6 +36,8 @@
   "settingsFaqTitle": "FAQ",
   "settingsFaqDescription": "If background sync stops working, set Pixtale Sync to Unrestricted under App info → Battery settings.",
   "chooseAlbums": "Choose albums",
+  "selectAll": "Select all",
+  "deselectAll": "Deselect all",
   "done": "Done",
   "cancel": "Cancel",
   "save": "Save",

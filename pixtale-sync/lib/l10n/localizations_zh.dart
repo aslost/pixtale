@@ -19,7 +19,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get logEventReadRule => '读取规则';
 
   @override
-  String get noRuleAvailable => '暂无可用规则';
+  String get noRuleAvailable => '请先添加同步规则';
 
   @override
   String get ruleUnavailable => '规则失效';
@@ -117,6 +117,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chooseAlbums => '选择相册';
+
+  @override
+  String get selectAll => '全选';
+
+  @override
+  String get deselectAll => '取消全选';
 
   @override
   String get done => '完成';

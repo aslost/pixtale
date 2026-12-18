@@ -7,6 +7,7 @@ import 'package:pixtale_sync/models/storage.dart';
 import 'package:pixtale_sync/models/sync.dart';
 import 'package:pixtale_sync/request/request.dart';
 import 'package:pixtale_sync/request/sync.dart';
+import 'package:pixtale_sync/services/windows_media.dart';
 
 // 每个 Edge 文件单独持有签名、派生图与入库参数，重试时复用成功步骤。
 
@@ -19,8 +20,11 @@ class EdgeUpload {
     this.albumId,
     this.storage,
     this.lock,
-    this.checkStopped,
-  );
+    this.checkStopped, {
+    WindowsMedia? windowsMedia,
+  }) : _windows = windowsMedia;
+
+  final WindowsMedia? _windows;
 
   static const _channel = MethodChannel('pixtale_sync/media_store');
   static const _s3 = 2;
@@ -55,7 +59,9 @@ class EdgeUpload {
   /// 只对已经领取的待上传原件计算校验和。
   Future<void> checksum() async {
     checkStopped();
-    _sha1 = (await _channel.invokeMethod<String>('sha1', {'path': file.path}))!;
+    _sha1 = _windows == null
+        ? (await _channel.invokeMethod<String>('sha1', {'path': file.path}))!
+        : await _windows.checksum(file, checkStopped);
   }
 
   /// 与 Web 一样先查重，重复时由服务端补相册关联。
@@ -78,13 +84,16 @@ class EdgeUpload {
     final directory = await Directory.systemTemp.createTemp('pixtale-edge-');
     _directory = directory;
     checkStopped();
-    final derived = await _channel.invokeMapMethod<String, dynamic>('derive', {
-      'path': file.path,
-      'directory': directory.path,
-      'video':
-          _type.startsWith('video/') ||
-          (!_type.startsWith('image/') && !isAllowedImageName(photo.name)),
-    });
+    final video =
+        _type.startsWith('video/') ||
+        (!_type.startsWith('image/') && !isAllowedImageName(photo.name));
+    final derived = _windows != null
+        ? await _windows.derive(file, directory, video, checkStopped)
+        : await _channel.invokeMapMethod<String, dynamic>('derive', {
+            'path': file.path,
+            'directory': directory.path,
+            'video': video,
+          });
     _fields = {
       'lock': lock,
       'albumId': albumId,

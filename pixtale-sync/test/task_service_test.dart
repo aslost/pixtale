@@ -118,6 +118,41 @@ void main() {
     expect((await service.list()).single.isInvalid, isFalse);
   });
 
+  test('确认相册保留已有排序和进度，按返回顺序追加新任务，允许清空', () async {
+    final database = _createDatabase();
+    final service = TaskService(database: database);
+    await UserService(database: database).add(_user);
+    await service.add(['a', 'b', 'c'], rule: testRule(id: 'old', name: '旧规则'));
+    await service.pin('c');
+    await service.updateProgress('c', 12);
+    await service.updateInfo(
+      'c',
+      albumName: '相册',
+      photoCount: 20,
+      cover: Uint8List.fromList([1]),
+    );
+    await service.saveAlbums(
+      const [
+        PhotoAlbum(id: 'z', name: 'Z', mediaCount: 7),
+        PhotoAlbum(id: 'empty', name: '空相册', mediaCount: 0),
+        PhotoAlbum(id: 'a', name: 'A', mediaCount: 3),
+        PhotoAlbum(id: 'c', name: 'C'),
+        PhotoAlbum(id: 'd', name: 'D', mediaCount: 1),
+      ],
+      replace: true,
+      rule: testRule(id: 'new', name: '新规则'),
+    );
+    final rows = await service.list(includeCovers: false);
+    expect(rows.map((task) => task.albumId), ['c', 'a', 'z', 'd']);
+    expect(rows.map((task) => task.ruleId), ['old', 'old', 'new', 'new']);
+    expect(rows.map((task) => task.photoCount), [20, 3, 7, 1]);
+    expect(rows.first.completedCount, 12);
+    expect(rows.first.cover, isNull);
+    expect(await service.cachedCover('c', account: _user), [1]);
+    await service.saveAlbums([], replace: true);
+    expect(await service.list(), isEmpty);
+  });
+
   test('批量添加跳过重复 ID，并保留原添加时间', () async {
     final database = _createDatabase();
     final service = TaskService(database: database);

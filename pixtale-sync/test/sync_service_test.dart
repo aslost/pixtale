@@ -1533,6 +1533,10 @@ class FakeApi extends SyncApi {
   /// 复用本轮账户和网络客户端。
   FakeApi(super.user, super.client);
 
+  /// 此组用例模拟 Node 服务端。
+  @override
+  Future<bool> isEdgeRuntime() async => false;
+
   List<RemotePhoto> inventory = [];
   final Map<String, int> attempts = {};
   final List<String> albumNames = [];

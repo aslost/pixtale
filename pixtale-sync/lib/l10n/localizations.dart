@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// No description provided for @noRuleAvailable.
   ///
   /// In zh, this message translates to:
-  /// **'暂无可用规则'**
+  /// **'请先添加同步规则'**
   String get noRuleAvailable;
 
   /// No description provided for @ruleUnavailable.
@@ -313,6 +313,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选择相册'**
   String get chooseAlbums;
+
+  /// No description provided for @selectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选'**
+  String get selectAll;
+
+  /// No description provided for @deselectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消全选'**
+  String get deselectAll;
 
   /// No description provided for @done.
   ///

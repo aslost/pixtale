@@ -14,6 +14,7 @@ class PhotoAlbum {
     this.path,
     this.entity,
     this.directory,
+    this.mediaCount,
   });
 
   final String id;
@@ -21,6 +22,13 @@ class PhotoAlbum {
   final String? path;
   final AssetPathEntity? entity;
   final Directory? directory;
+
+  /// 相册查询时的图片和视频合计，未统计时为空。
+  final int? mediaCount;
+
+  /// 数量未知时保留相册，等待预览或排序补齐统计。
+  bool get selectable =>
+      name.trim().isNotEmpty && (mediaCount == null || mediaCount! > 0);
 }
 
 /// 相册列表或任务卡片需要的本地媒体摘要。

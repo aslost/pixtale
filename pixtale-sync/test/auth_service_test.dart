@@ -12,7 +12,7 @@ import 'package:pixtale_sync/services/storage_service.dart';
 import 'package:pixtale_sync/services/user_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-// 验证登录请求、存储缓存、账户默认规则及失败时的事务回滚。
+// 验证登录请求、存储缓存、账户规则及失败时的事务回滚。
 
 /// 执行登录初始化的集成测试。
 void main() {
@@ -79,7 +79,7 @@ void main() {
     expect(user.endpoint, 'https://example.test');
   }, () => MockClient(respond));
 
-  test('首次登录读取并缓存远端存储，创建使用 local 的 0–200 MB 默认规则', () async {
+  test('首次登录缓存远端存储，规则列表保持为空', () async {
     final userChanges = UserService.changes.value;
     final storageChanges = StorageService.changes.value;
     await login();
@@ -90,24 +90,14 @@ void main() {
       'local',
     ]);
     expect((await storages.list()).last.name, 'Local disk');
-    final rule = (await rules.list()).single;
-    expect(rule.name, 'Default Rule');
-    expect(rule.userId, 'a');
-    final item = rule.items.single;
-    expect(item.pid, rule.id);
-    expect(item.id, isNot(rule.id));
-    expect(item.fileMinSize, 0);
-    expect(item.fileMaxSize, 200 * 1024 * 1024);
-    expect(item.fileType, RuleFileType.any);
-    expect(item.storageId, 'local');
+    expect(await rules.list(), isEmpty);
+    expect(await (await database.database).query('rule_item'), isEmpty);
     expect(UserService.changes.value, userChanges + 1);
     expect(StorageService.changes.value, storageChanges + 1);
   });
 
-  test('重登刷新存储但保留自定义规则，其他账户独立创建默认规则', () async {
+  test('重登刷新存储并保留自定义规则，新账户的规则列表为空', () async {
     await login();
-    final original = (await rules.list()).single;
-    await rules.remove(original.id);
     final customId = await rules.add(
       name: 'Custom',
       fileType: RuleFileType.video,
@@ -127,25 +117,38 @@ void main() {
     expect((await storages.list()).single.name, 'Renamed disk');
     await users.remove('a');
     userId = 'b';
+    remoteStorages = [];
     await login();
-    expect((await rules.list()).single.name, 'Default Rule');
-    expect((await rules.list()).single.userId, 'b');
-    expect(await (await database.database).query('rule'), hasLength(2));
+    expect(await storages.list(), isEmpty);
+    expect(await rules.list(), isEmpty);
+    expect(await (await database.database).query('rule'), hasLength(1));
   });
 
-  test('删除所有规则后重新登录会恢复默认规则，连续登录不重复创建', () async {
+  test('删除最后一条规则后连续登录仍为空', () async {
     await login();
-    await rules.remove((await rules.list()).single.id);
+    final id = await rules.add(
+      name: '手动规则',
+      fileType: RuleFileType.any,
+      fileMinSize: 0,
+      fileMaxSize: 1024,
+      storageId: 'local',
+    );
+    await rules.remove(id);
     await login();
-    final id = (await rules.list()).single.id;
     await login();
-    expect((await rules.list()).single.id, id);
-    expect(await (await database.database).query('rule_item'), hasLength(1));
+    expect(await rules.list(), isEmpty);
+    expect(await (await database.database).query('rule_item'), isEmpty);
   });
 
   test('远端存储读取失败时保留原账户、缓存及规则，不发布登录通知', () async {
     await login();
-    final oldRuleId = (await rules.list()).single.id;
+    final oldRuleId = await rules.add(
+      name: 'Custom',
+      fileType: RuleFileType.any,
+      fileMinSize: 0,
+      fileMaxSize: 1024,
+      storageId: 'local',
+    );
     final userChanges = UserService.changes.value;
     final storageChanges = StorageService.changes.value;
     userId = 'b';
@@ -161,10 +164,10 @@ void main() {
     expect(StorageService.changes.value, storageChanges);
   });
 
-  test('默认子规则保存失败时回滚用户与存储，重试后完整保存', () async {
+  test('存储写入失败时回滚用户与存储，重试后完整保存', () async {
     final db = await database.database;
     await db.execute('''
-CREATE TRIGGER reject_rule_item BEFORE INSERT ON rule_item
+CREATE TRIGGER reject_storage BEFORE INSERT ON storage
 BEGIN SELECT RAISE(ABORT, 'test failure'); END;
 ''');
     final userChanges = UserService.changes.value;
@@ -175,10 +178,10 @@ BEGIN SELECT RAISE(ABORT, 'test failure'); END;
     }
     expect(UserService.changes.value, userChanges);
     expect(StorageService.changes.value, storageChanges);
-    await db.execute('DROP TRIGGER reject_rule_item');
+    await db.execute('DROP TRIGGER reject_storage');
     await login();
     expect((await users.get())!.userId, 'a');
     expect(await storages.list(), hasLength(2));
-    expect((await rules.list()).single.items, hasLength(1));
+    expect(await rules.list(), isEmpty);
   });
 }

@@ -7,6 +7,7 @@ import 'package:pixtale_sync/models/photo.dart';
 import 'package:pixtale_sync/request/request.dart';
 import 'package:pixtale_sync/services/photo_service.dart';
 import 'package:pixtale_sync/theme/app_theme.dart';
+
 import 'localized_app.dart';
 
 // 验证相册数量加载前后的名称、封面及勾选框位置保持稳定。
@@ -29,7 +30,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('0'), findsNothing);
 
-      final count = scale == 1 ? 123 : 0;
+      final count = scale == 1 ? 123 : 1;
       photos.preview.complete(
         PhotoAlbumInfo(album: _PendingPhotos.album, count: count),
       );
@@ -66,7 +67,20 @@ void main() {
       ),
     );
     expect(added.value, isTrue);
-    expect(added.onChanged, isNull);
+    expect(added.onChanged, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('b')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Checkbox>(
+            find.descendant(
+              of: find.byKey(const ValueKey('b')),
+              matching: find.byType(Checkbox),
+            ),
+          )
+          .value,
+      isFalse,
+    );
     expect(photos.countRequests, isEmpty);
     expect(tester.takeException(), isNull);
   });
@@ -119,59 +133,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('名称和数量排序将空名称放末尾，默认排序恢复原始位置', (tester) async {
+  testWidgets('列表和全选仅包含有名称且非空的相册，排序复用查询数量', (tester) async {
     final photos = _SortablePhotos(
       albums: const [
-        PhotoAlbum(id: 'empty-b', name: ''),
-        PhotoAlbum(id: 'z', name: 'Zebra'),
-        PhotoAlbum(id: 'empty-a', name: ''),
-        PhotoAlbum(id: 'a', name: 'apple'),
+        PhotoAlbum(id: 'empty', name: ''),
+        PhotoAlbum(id: 'blank', name: ' 　'),
+        PhotoAlbum(id: 'zero', name: '空相册', mediaCount: 0),
+        PhotoAlbum(id: 'z', name: 'Zebra', mediaCount: 2),
+        PhotoAlbum(id: 'a', name: 'apple', mediaCount: 1),
       ],
     );
-    await _pumpPicker(tester, photos);
-    const original = ['empty-b', 'z', 'empty-a', 'a'];
-    expect(_albumOrder(tester), original);
-    expect(photos.countRequests, isEmpty);
-    await _selectSort(tester, '名称 A-Z');
-    expect(_albumOrder(tester), ['a', 'z', 'empty-a', 'empty-b']);
-    expect(find.text('未命名相册'), findsNWidgets(2));
-    await _selectSort(tester, '名称 Z-A');
-    expect(_albumOrder(tester), ['z', 'a', 'empty-a', 'empty-b']);
-    await _selectSort(tester, '数量从多到少');
-    for (final entry in {
-      'empty-a': 100,
-      'empty-b': 0,
-      'a': 1,
-      'z': 2,
-    }.entries) {
-      photos.counts[entry.key]!.complete(entry.value);
-    }
-    await tester.pumpAndSettle();
-    expect(_albumOrder(tester), ['z', 'a', 'empty-a', 'empty-b']);
+    await _pumpPicker(tester, photos, selectedIds: const {'zero', 'z', 'a'});
+    expect(_albumOrder(tester), ['z', 'a']);
+    expect(find.byIcon(Icons.deselect), findsOneWidget);
     await _selectSort(tester, '数量从少到多');
-    expect(_albumOrder(tester), ['a', 'z', 'empty-b', 'empty-a']);
+    expect(_albumOrder(tester), ['a', 'z']);
+    expect(photos.countRequests, isEmpty);
     await _selectSort(tester, '默认排序');
-    expect(_albumOrder(tester), original);
-    expect(find.text('100'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(_albumOrder(tester), ['z', 'a']);
   });
 
-  testWidgets('数量补齐后统一排序，支持升降序且零数量正常显示', (tester) async {
+  testWidgets('预览返回零数量时移除已勾选的相册', (tester) async {
+    final photos = _PendingPhotos();
+    await _pumpPicker(tester, photos, selectedIds: const {'album'});
+    photos.preview.complete(
+      const PhotoAlbumInfo(album: _PendingPhotos.album, count: 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNothing);
+    expect(find.byIcon(Icons.deselect), findsNothing);
+  });
+
+  testWidgets('数量补齐后统一排序，排除零数量相册', (tester) async {
     final photos = _SortablePhotos();
     await _pumpPicker(tester, photos);
     await _selectSort(tester, '数量从多到少');
     expect(photos.countRequests.toSet(), {'a', 'b', 'c', 'z'});
     photos.counts['z']!.complete(0);
     await tester.pumpAndSettle();
-    expect(_albumOrder(tester), ['z', 'b', 'a', 'c']);
-    expect(find.text('0'), findsOneWidget);
+    expect(_albumOrder(tester), ['b', 'a', 'c']);
+    expect(find.text('0'), findsNothing);
     for (final entry in {'a': 9, 'b': 2, 'c': 9}.entries) {
       photos.counts[entry.key]!.complete(entry.value);
     }
     await tester.pumpAndSettle();
-    expect(_albumOrder(tester), ['a', 'c', 'b', 'z']);
+    expect(_albumOrder(tester), ['a', 'c', 'b']);
     await _selectSort(tester, '数量从少到多');
-    expect(_albumOrder(tester), ['z', 'b', 'a', 'c']);
+    expect(_albumOrder(tester), ['b', 'a', 'c']);
     expect(photos.countRequests, hasLength(4));
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);
@@ -196,7 +204,7 @@ void main() {
     await _selectSort(tester, '名称 A-Z');
     await _selectSort(tester, '数量从多到少');
     await _selectSort(tester, '默认排序');
-    for (final entry in {'a': 9, 'b': 2, 'c': 9, 'z': 0}.entries) {
+    for (final entry in {'a': 9, 'b': 2, 'c': 9, 'z': 1}.entries) {
       photos.counts[entry.key]!.complete(entry.value);
     }
     await tester.pumpAndSettle();
@@ -239,9 +247,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('全选包含屏幕外相册，再点取消全选，不预读列表外封面', (tester) async {
+    final photos = _ManyPhotos();
+    await _pumpPicker(tester, photos, selectedIds: const {'0'});
+    await tester.tap(find.byIcon(Icons.select_all));
+    await tester.pumpAndSettle();
+    expect(photos.coverRequests, isNot(contains('59')));
+    final scroll = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).last).value, isTrue);
+    await tester.tap(find.byIcon(Icons.deselect));
+    await tester.pumpAndSettle();
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(find.byType(Checkbox).first).value, isFalse);
+  });
+
+  testWidgets('全选立即完成只返回查询到的非空相册，屏幕外无需加载封面', (tester) async {
+    final photos = _SortablePhotos(
+      albums: [
+        for (var i = 0; i < 60; i++)
+          PhotoAlbum(id: '$i', name: '相册$i', mediaCount: i),
+        const PhotoAlbum(id: 'empty', name: '末尾空相册', mediaCount: 0),
+      ],
+    );
+    List<PhotoAlbum>? result;
+    await tester.pumpWidget(
+      localizedApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await Navigator.of(context).push<List<PhotoAlbum>>(
+                MaterialPageRoute(
+                  builder: (_) => AlbumMobilePicker(
+                    selectedIds: const {},
+                    photoService: photos,
+                  ),
+                ),
+              );
+            },
+            child: const Text('打开'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.select_all));
+    await tester.pump();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(
+      result!.map((album) => album.mediaCount),
+      List.generate(59, (i) => i + 1),
+    );
+    expect(photos.countRequests, isEmpty);
+  });
+
   testWidgets('没有照片权限时在选择页中间显示提示', (tester) async {
     await _pumpPicker(tester, _DeniedPhotos());
     expect(find.text('需要照片访问权限'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, '完成'))
+          .onPressed,
+      isNull,
+    );
     expect(find.text('读取相册失败，请稍后重试'), findsNothing);
     expect(
       find.ancestor(of: find.text('需要照片访问权限'), matching: find.byType(Center)),

@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:pixtale_sync/db/db.dart';
 import 'package:pixtale_sync/models/task.dart';
 import 'package:pixtale_sync/models/rule.dart';
@@ -38,28 +37,74 @@ class TaskService {
     return user;
   }
 
-  /// 按当前账户和相册 ID 批量添加，已存在时保留原添加时间。
-  Future<void> add(List<String> albumIds, {Rule? rule, User? account}) async {
+  /// 按传入顺序追加新任务。
+  Future<void> add(List<String> albumIds, {Rule? rule, User? account}) =>
+      saveAlbums(
+        [for (final id in albumIds) PhotoAlbum(id: id, name: '')],
+        rule: rule,
+        account: account,
+      );
+
+  /// 一次事务保存选择结果。移动端提交完整选择，桌面目录选择器仅追加。
+  Future<void> saveAlbums(
+    List<PhotoAlbum> albums, {
+    Rule? rule,
+    User? account,
+    bool replace = false,
+  }) async {
     final user = await _account(account);
     final db = await _database.database;
-    final sortTime = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final selected = {
+      for (final album in albums)
+        if (album.mediaCount == null || album.mediaCount! > 0) album.id: album,
+    };
     await db.transaction((txn) async {
-      for (final id in albumIds.toSet()) {
-        final existing = await txn.query(
-          'task',
-          columns: ['album_id'],
-          where: 'user_id = ? AND album_id = ?',
-          whereArgs: [user.userId, id],
-          limit: 1,
-        );
-        if (existing.isNotEmpty) continue;
-        await txn.insert('task', {
+      final rows = await txn.query(
+        'task',
+        columns: ['album_id', 'sort_time', 'photo_count'],
+        where: 'user_id = ?',
+        whereArgs: [user.userId],
+      );
+      final batch = txn.batch();
+      var sortTime = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      // 从待新增集合中移除已有任务，保留其顺序、规则、进度和缓存。
+      for (final row in rows) {
+        final id = row['album_id'] as String;
+        final album = selected.remove(id);
+        if (album == null && replace) {
+          batch.delete(
+            'task',
+            where: 'user_id = ? AND album_id = ?',
+            whereArgs: [user.userId, id],
+          );
+          continue;
+        }
+        // 旧任务可能还存着默认数量 0，确认选择时一并更新。
+        final count = album?.mediaCount;
+        if (count != null && count != row['photo_count']) {
+          batch.update(
+            'task',
+            {'photo_count': count},
+            where: 'user_id = ? AND album_id = ?',
+            whereArgs: [user.userId, id],
+          );
+        }
+        final previous = row['sort_time'] as int;
+        if (previous > sortTime) sortTime = previous;
+      }
+      // 同一秒内按插入顺序排列，避免批量添加把排序时间推到未来。
+      for (final album in selected.values) {
+        batch.insert('task', {
           'user_id': user.userId,
-          'album_id': id,
+          'album_id': album.id,
+          'album_name': album.name,
+          if (album.mediaCount != null) 'photo_count': album.mediaCount,
+          'path': album.path,
           'sort_time': sortTime,
           'rule_id': rule?.id,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        });
       }
+      if (batch.length > 0) await batch.commit(noResult: true);
     });
   }
 
@@ -81,7 +126,7 @@ class TaskService {
   }
 
   /// 按排序时间从小到大返回任务。置顶后的值更小，排在前面。
-  Future<List<Task>> list({User? account}) async {
+  Future<List<Task>> list({User? account, bool includeCovers = true}) async {
     final user = account ?? await currentUser();
     if (user == null) return [];
     final db = await _database.database;
@@ -95,7 +140,7 @@ SELECT
   task.path,
   task.album_name,
   task.photo_count,
-  task.cover,
+  ${includeCovers ? 'task.cover' : 'NULL'} AS cover,
   task.is_invalid,
   rule.name AS resolved_rule_name
 FROM task
@@ -103,7 +148,7 @@ LEFT JOIN rule
   ON rule.id = task.rule_id
  AND rule.user_id = task.user_id
 WHERE task.user_id = ?
-ORDER BY task.sort_time ASC
+ORDER BY task.sort_time ASC, task.rowid ASC
 ''',
       [user.userId],
     );
@@ -126,6 +171,20 @@ ORDER BY task.sort_time ASC
           ),
         )
         .toList();
+  }
+
+  /// 列表项进入视口后单独读取缓存封面。
+  Future<Uint8List?> cachedCover(
+    String albumId, {
+    required User account,
+  }) async {
+    final rows = await (await _database.database).query(
+      'task',
+      columns: ['cover'],
+      where: 'user_id = ? AND album_id = ?',
+      whereArgs: [account.userId, albumId],
+    );
+    return rows.isEmpty ? null : _readCover(rows.single['cover']);
   }
 
   /// 读取本地相册，并保存失效或恢复状态。
@@ -168,6 +227,7 @@ ORDER BY task.sort_time ASC
     required int photoCount,
     Uint8List? cover,
     User? account,
+    bool notify = true,
   }) async {
     final user = await _account(account);
     await (await _database.database).update(
@@ -176,7 +236,7 @@ ORDER BY task.sort_time ASC
       where: 'user_id = ? AND album_id = ?',
       whereArgs: [user.userId, albumId],
     );
-    notifyChanged();
+    if (notify) notifyChanged();
   }
 
   /// 修改目标规则，保留任务已有的完成数量。

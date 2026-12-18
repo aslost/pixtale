@@ -43,30 +43,44 @@ class MobilePhotoService extends PhotoService {
       type: RequestType.common,
       filterOption: PhotoService.albumFilter(),
     );
-    return albums
-        .map(
-          (album) => PhotoAlbum(id: album.id, name: album.name, entity: album),
-        )
-        .toList();
+    final result = <PhotoAlbum>[];
+    for (final album in albums) {
+      if (album.name.trim().isEmpty) continue;
+      final count = await album.assetCountAsync;
+      if (count > 0) {
+        result.add(
+          PhotoAlbum(
+            id: album.id,
+            name: album.name,
+            entity: album,
+            mediaCount: count,
+          ),
+        );
+      }
+    }
+    return result;
   }
 
   /// 把 MediaStore 相册转成选择页使用的系统相册实体。
   static List<PhotoAlbum> albumsFromBuckets(List<MediaStoreAlbum> albums) {
     return [
       for (final album in albums)
-        PhotoAlbum(
-          id: album.id,
-          name: album.name,
-          entity: AssetPathEntity(
+        if (album.name.trim().isNotEmpty &&
+            (album.count == null || album.count! > 0))
+          PhotoAlbum(
+            mediaCount: album.count,
             id: album.id,
             name: album.name,
-            lastModified: album.modified <= 0
-                ? null
-                : DateTime.fromMillisecondsSinceEpoch(album.modified * 1000),
-            type: RequestType.common,
-            filterOption: PhotoService.albumFilter(),
+            entity: AssetPathEntity(
+              id: album.id,
+              name: album.name,
+              lastModified: album.modified <= 0
+                  ? null
+                  : DateTime.fromMillisecondsSinceEpoch(album.modified * 1000),
+              type: RequestType.common,
+              filterOption: PhotoService.albumFilter(),
+            ),
           ),
-        ),
     ];
   }
 }

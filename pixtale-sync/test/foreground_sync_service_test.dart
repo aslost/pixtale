@@ -360,7 +360,7 @@ void _send(String type, [Map<String, Object?> values = const {}]) {
 class MemoryTasks extends TaskService {
   /// 返回测试相册。
   @override
-  Future<List<Task>> list({User? account}) async => [
+  Future<List<Task>> list({User? account, bool includeCovers = true}) async => [
     Task(albumId: 'a', sortTime: DateTime.utc(2026), albumName: '相机'),
     Task(albumId: 'b', sortTime: DateTime.utc(2026, 1, 2), albumName: '旅行'),
   ];

@@ -22,6 +22,7 @@ import 'package:pixtale_sync/services/storage_service.dart';
 import 'package:pixtale_sync/services/task_service.dart';
 import 'package:pixtale_sync/services/user_service.dart';
 import 'package:pixtale_sync/services/rule_service.dart';
+import 'package:pixtale_sync/services/windows_media.dart';
 
 // 同步业务：顺序处理相册，分页查重并发上传，支持重试和主动停止。
 
@@ -58,6 +59,9 @@ class SyncService {
   /// 当前网络连接和系统图库导出请求，用于立即取消。
   http.Client? _client;
   final Set<PMCancelToken> _fileTokens = {};
+  final WindowsMedia? _windowsMedia = Platform.isWindows
+      ? WindowsMedia()
+      : null;
 
   /// 复用运行中的流程，停止信号也会唤醒定时等待。
   Future<void>? _operation;
@@ -136,6 +140,7 @@ class SyncService {
     if (_stopSignal?.isCompleted == false) _stopSignal!.complete();
     _client?.close();
     if (Platform.isAndroid) unawaited(EdgeUpload.cancel());
+    _windowsMedia?.cancel();
     for (final token in _fileTokens.toList()) {
       unawaited(token.cancelRequest().catchError((Object _) {}));
     }
@@ -150,7 +155,7 @@ class SyncService {
     try {
       final user = await _users.get();
       if (user == null) throw const ApiException('Sign in first');
-      if ((await _tasks.list(account: user)).isEmpty) {
+      if ((await _tasks.list(account: user, includeCovers: false)).isEmpty) {
         throw const ApiException('Add an album first');
       }
       await _photos.checkPermission();
@@ -187,7 +192,7 @@ class SyncService {
     void Function(SyncProgress) onProgress,
     void Function(String?)? onAlbumChanged,
   ) async {
-    final tasks = await _tasks.list(account: api.user);
+    final tasks = await _tasks.list(account: api.user, includeCovers: false);
     if (tasks.isEmpty) return;
     String? currentAlbumId;
     void setCurrentAlbum(String? albumId) {
@@ -208,7 +213,9 @@ class SyncService {
     setCurrentAlbum(tasks.first.albumId);
     try {
       final storages = await _retry(api.getStorages);
-      final edge = Platform.isAndroid && await _retry(api.isEdgeRuntime);
+      final edge =
+          (Platform.isAndroid || _windowsMedia != null) &&
+          await _retry(api.isEdgeRuntime);
       _checkStopped();
       await (_storageService ?? StorageService()).save(
         storages,
@@ -565,6 +572,7 @@ class SyncService {
           storage,
           lock,
           _checkStopped,
+          windowsMedia: _windowsMedia,
         );
         try {
           await upload.checksum();
