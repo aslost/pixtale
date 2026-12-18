@@ -343,7 +343,7 @@ class _SettingsCard extends StatelessWidget {
                 title: l10n.uploadConcurrency,
                 initialValue: settings.uploadConcurrency,
                 min: 1,
-                max: 20,
+                max: Settings.maxUploadConcurrency,
               );
               if (value != null) {
                 onChanged(settings.copyWith(uploadConcurrency: value));

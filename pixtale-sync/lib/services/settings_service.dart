@@ -25,7 +25,11 @@ class SettingsService {
       taskInterval: row['task_interval'] as int,
       logMaxCount: row['log_max_count'] as int,
       taskStatus: row['task_status'] as int,
-      uploadConcurrency: row['upload_concurrency'] as int,
+      // 旧版本允许保存更高的并发数，读取时统一限制到当前范围。
+      uploadConcurrency: (row['upload_concurrency'] as int).clamp(
+        1,
+        Settings.maxUploadConcurrency,
+      ),
       lastSyncAt: row['last_sync_at'] as String?,
       locale: row['locale'] as String? ?? '',
     );

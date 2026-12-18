@@ -38,6 +38,11 @@ android {
         versionName = flutter.versionName
     }
 
+    // 压缩 APK 中的原生库，安装时由 Android 解压。
+    packaging {
+        jniLibs.useLegacyPackaging = true
+    }
+
     signingConfigs {
         create("release") {
             storeFile = (System.getenv("ANDROID_KEYSTORE_PATH")

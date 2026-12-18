@@ -1,5 +1,7 @@
 /// 应用同步和日志设置。
 class Settings {
+  static const maxUploadConcurrency = 4;
+
   const Settings({
     required this.taskInterval,
     required this.logMaxCount,

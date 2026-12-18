@@ -12,6 +12,7 @@ import 'package:pixtale_sync/models/log.dart';
 import 'package:pixtale_sync/models/storage.dart';
 import 'package:pixtale_sync/models/user.dart';
 import 'package:pixtale_sync/models/rule.dart';
+import 'package:pixtale_sync/models/settings.dart';
 import 'package:pixtale_sync/request/request.dart';
 import 'package:pixtale_sync/request/edge_upload.dart';
 import 'package:pixtale_sync/request/sync.dart';
@@ -357,7 +358,7 @@ class SyncService {
           final settings = await _settings.get();
           final concurrency = settings.uploadConcurrency.clamp(
             1,
-            edge ? 2 : 20,
+            Settings.maxUploadConcurrency,
           );
 
           var next = 0;
