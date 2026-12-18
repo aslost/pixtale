@@ -9,7 +9,7 @@ export const albumPhotoTab = sqliteTable('album_photo', {
   albumId: text('album_id').notNull() // 相册id
 }, (table) => [
   uniqueIndex('idx_album_photo_album_id_photo_id').on(table.albumId, table.photoId),
-  index('idx_album_photo_photo_id').on(table.photoId),
+  index('idx_album_photo_photo_album').on(table.photoId, table.albumId),
 ]);
 
 export type AlbumPhoto = typeof albumPhotoTab.$inferSelect;

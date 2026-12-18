@@ -1,6 +1,6 @@
 import { hashPassword } from '@/server/lib/crypto';
 import { createId } from '@/server/lib/id';
-import { count, desc, eq, inArray, sum } from 'drizzle-orm';
+import { count, desc, eq, inArray } from 'drizzle-orm';
 import { userTab } from '@/server/entity/user';
 import { type UserAddBo, type UserSetAvatarBo, type UserSetBo, type UserPasswordBo, type UserSetTopBo, type UserToggleStatusBo } from '@/server/entity/bo/user';
 import { photoTab } from '@/server/entity/photo';
@@ -14,6 +14,7 @@ import { cache } from '@/server/infra/cache';
 import { AUTH_CACHE_KEY } from '@/server/const/cache';
 import { AUTH_CACHE_TTL } from '@/server/const/global';
 import { albumService } from '@/server/service/album-service';
+import { fileService } from '@/server/service/file-service';
 import { photoService } from '@/server/service/photo-service';
 import { isEdgeRuntime } from '@/server/const/runtime';
 import { KV_STORAGE_ID, LOCAL_STORAGE_ID } from '@/server/enums/storage-enum';
@@ -170,8 +171,8 @@ const userService = {
     const photoStatList = await orm
       .select({
         userId: photoTab.userId,
-        photoTotal: count(photoTab.photoId),
-        usedCapacity: sum(photoTab.size)
+        photoTotal: count(),
+        usedCapacity: fileService.sumPhotoFileSizes()
       })
       .from(photoTab)
       .where(inArray(photoTab.userId, userIds))

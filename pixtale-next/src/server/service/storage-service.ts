@@ -20,6 +20,7 @@ import { cache } from '@/server/infra/cache';
 import { orm } from '@/server/infra/db';
 import { buildContentDisposition } from '@/server/lib/file';
 import { buildPreviewKey, buildThumbnailKey } from '@/server/lib/photo-path';
+import { fileService } from '@/server/service/file-service';
 import { photoService } from '@/server/service/photo-service';
 import { settingService } from '@/server/service/setting-service';
 import { resolveStorageStrategy } from '@/server/storage/storage-registry';
@@ -46,15 +47,16 @@ function filterVisibleStorage<T extends { type: number }>(list: T[]): T[] {
 
 const storageService = {
 
-  // 按存储统计全部照片原图大小，返回用量最高的六个存储用于分析页汇总。
+  // 按存储汇总关联文件大小，返回用量最高的六个存储用于概览页汇总。
   async getTopStorageUsage(): Promise<StorageUsageVo[]> {
-    const totalSize = sum(photoTab.size);
+    const totalSize = sum(fileTab.size);
     const usageList = await orm
       .select({
         storageId: photoTab.storageId,
         size: totalSize,
       })
       .from(photoTab)
+      .innerJoin(fileTab, eq(photoTab.photoId, fileTab.photoId))
       .groupBy(photoTab.storageId)
       .orderBy(desc(totalSize))
       .limit(6);
@@ -130,8 +132,8 @@ const storageService = {
     const photoStatList = await orm
       .select({
         storageId: photoTab.storageId,
-        photoTotal: count(photoTab.photoId),
-        usedCapacity: sum(photoTab.size)
+        photoTotal: count(),
+        usedCapacity: fileService.sumPhotoFileSizes()
       })
       .from(photoTab)
       .where(inArray(photoTab.storageId, storageIds))

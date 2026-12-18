@@ -761,6 +761,12 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
 
   // 记录 slide 上按下时的坐标。
   function handleSlidePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+    // 菜单可能在抬起前关闭，按下时就排除这次点击。
+    if (event.currentTarget.dataset.state === "open") {
+      slidePointerStartRef.current = null
+      return
+    }
+
     if (!event.isPrimary || event.button !== 0) {
       return
     }

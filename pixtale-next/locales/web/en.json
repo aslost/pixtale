@@ -16,6 +16,7 @@
   "photos.viewer.loading": "Loading",
   "photos.viewer.loadFailed": "Load failed",
   "photos.viewer.viewOriginal": "View Original",
+  "photos.viewer.newTab": "New Tab",
   "photos.viewer.downloadImage": "Download Image",
   "photos.viewer.downloadVideo": "Download Video",
   "photos.viewer.play": "Play video",

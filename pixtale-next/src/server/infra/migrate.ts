@@ -60,10 +60,17 @@ const createTableSqlList = [
         favorite INTEGER NOT NULL DEFAULT 1,
         storage_id TEXT
     )`,
-  `CREATE INDEX IF NOT EXISTS idx_photo_user_status_taken_time
-        ON photo (user_id, status, taken_time)`,
+  `CREATE INDEX IF NOT EXISTS idx_photo_user_status_taken_id
+        ON photo (user_id, status, taken_time, photo_id)`,
+  `DROP INDEX IF EXISTS idx_photo_user_status_taken_time`,
   `CREATE INDEX IF NOT EXISTS idx_photo_status_recycle_time
         ON photo (status, recycle_time)`,
+  `CREATE INDEX IF NOT EXISTS idx_photo_user_checksum_name_id
+        ON photo (user_id, checksum, name, photo_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_photo_user_name_size_id
+        ON photo (user_id, name, size, photo_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_photo_storage_photo
+        ON photo (storage_id, photo_id)`,
 
   `CREATE TABLE IF NOT EXISTS file (
         file_id TEXT PRIMARY KEY NOT NULL,
@@ -73,7 +80,8 @@ const createTableSqlList = [
         file_type TEXT NOT NULL,
         size INTEGER NOT NULL
     )`,
-  `CREATE INDEX IF NOT EXISTS idx_file_photo_id ON file (photo_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_file_photo_size ON file (photo_id, size)`,
+  `DROP INDEX IF EXISTS idx_file_photo_id`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_file_key ON file (key)`,
 
   `CREATE TABLE IF NOT EXISTS exif (
@@ -91,8 +99,9 @@ const createTableSqlList = [
     )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_album_photo_album_id_photo_id
         ON album_photo (album_id, photo_id)`,
-  `CREATE INDEX IF NOT EXISTS idx_album_photo_photo_id
-        ON album_photo (photo_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_album_photo_photo_album
+        ON album_photo (photo_id, album_id)`,
+  `DROP INDEX IF EXISTS idx_album_photo_photo_id`,
 
   `CREATE TABLE IF NOT EXISTS storage (
         storage_id TEXT PRIMARY KEY,

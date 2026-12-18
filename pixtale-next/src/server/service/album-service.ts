@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, max, notExists, sql } from 'drizzle-orm';
 import { createId } from '@/server/lib/id';
 import { type Album, albumTab } from '@/server/entity/album';
 import { albumPhotoTab } from '@/server/entity/album-photo';
@@ -13,7 +13,7 @@ import { type AlbumVo } from '@/server/entity/vo/album';
 import { storageService } from '@/server/service/storage-service';
 import { formatHttpUrl, toMediaUrl } from '@/lib/url';
 import { fileService } from '@/server/service/file-service';
-import { type File } from '@/server/entity/file';
+import { type File, fileTab } from '@/server/entity/file';
 import { FileTypeEnum } from '@/server/enums/file-enum';
 
 // 这个模块处理相册查询和写入。
@@ -49,129 +49,94 @@ const albumService = {
       .from(albumTab)
       .where(eq(albumTab.userId, userId));
 
-    if (!albumList.length) {
-      const defaultAlbum = await this.getDefaultAlbum(userId);
-      return defaultAlbum ? [defaultAlbum] : [];
-    }
-
-    const list = await this.buildAlbumVoList(albumList, sort, userId);
-
-    const defaultAlbum = await this.getDefaultAlbum(userId);
-    if (defaultAlbum) {
-      list.push(defaultAlbum);
-    }
-    return list;
+    return this.buildAlbumVoList(albumList, sort, userId);
   },
 
-  // 给相册补上封面、缩略图和正常照片数量。传入 userId 时只统计该用户的照片。
+  // 分组统计照片，并为每个相册选取最新的正常照片作为封面。
   async buildAlbumVoList(albumList: Album[], sort: AlbumSort, userId?: string): Promise<AlbumVo[]> {
-    // 只统计正常照片。传入用户时再限定为该用户的照片。
-    const whereList = [eq(photoTab.status, PhotoStatusEnum.NORMAL)];
-
-    if (userId) {
-      whereList.push(eq(photoTab.userId, userId));
-    }
-
-    // 按相册统计照片数量，并按拍摄时间给照片编号，最新的一张编号为 1。
-    const ranked = orm
+    const photoFilter = and(
+      eq(photoTab.status, PhotoStatusEnum.NORMAL),
+      userId ? eq(photoTab.userId, userId) : undefined,
+    );
+    const membership = eq(albumPhotoTab.photoId, photoTab.photoId);
+    // 未归类照片归入空 ID 分组。公开列表只统计公开相册的关联记录。
+    const publicAlbums = orm.select({ albumId: albumTab.albumId })
+      .from(albumTab)
+      .where(eq(albumTab.public, AlbumPublicEnum.ENABLE));
+    const stats = orm
       .select({
         albumId: albumPhotoTab.albumId,
-        photoId: photoTab.photoId,
+        photoTotal: count().as('photo_total'),
+        latestTime: max(photoTab.takenTime).as('latest_time'),
+      })
+      .from(photoTab)
+      .leftJoin(albumPhotoTab, membership)
+      .where(and(photoFilter, userId ? undefined : inArray(albumPhotoTab.albumId, publicAlbums)))
+      .groupBy(albumPhotoTab.albumId)
+      .as('stats');
+
+    // IS 允许匹配默认相册和拍摄时间全为空的分组。同一时间取 ID 最大的照片。
+    const coverId = orm
+      .select({ photoId: photoTab.photoId })
+      .from(photoTab)
+      .leftJoin(albumPhotoTab, membership)
+      .where(and(
+        photoFilter,
+        sql`${photoTab.takenTime} is ${stats.latestTime}`,
+        userId ? sql`${albumPhotoTab.albumId} is ${stats.albumId}` : eq(albumPhotoTab.albumId, stats.albumId),
+      ))
+      .orderBy(desc(photoTab.photoId))
+      .limit(1);
+
+    // 只为每组封面读取缩略图，避免大相册列表生成过长的 IN 参数列表。
+    const thumbnail = orm
+      .select({ key: fileTab.key })
+      .from(fileTab)
+      .where(and(eq(fileTab.photoId, photoTab.photoId), eq(fileTab.type, FileTypeEnum.THUMBNAIL)))
+      .limit(1);
+    const photoStatList = await orm
+      .select({
+        albumId: stats.albumId,
+        photoTotal: stats.photoTotal,
         takenTime: photoTab.takenTime,
         thumbHash: photoTab.thumbHash,
         storageId: photoTab.storageId,
-        photoTotal: sql<number>`count(*) over (partition by ${albumPhotoTab.albumId})`.as('photo_total'),
-        rn: sql<number>`row_number() over (partition by ${albumPhotoTab.albumId} order by ${photoTab.takenTime} desc, ${photoTab.photoId} desc)`.as('rn'),
+        thumbnail: sql<string | null>`${thumbnail}`,
       })
-      .from(photoTab)
-      .innerJoin(albumPhotoTab, eq(albumPhotoTab.photoId, photoTab.photoId))
-      .where(and(...whereList))
-      .as('ranked');
-    // 每个相册只保留最新的一张，作为封面。
-    const photoStatList = await orm
-      .select({
-        albumId: ranked.albumId,
-        photoId: ranked.photoId,
-        takenTime: ranked.takenTime,
-        thumbHash: ranked.thumbHash,
-        storageId: ranked.storageId,
-        photoTotal: ranked.photoTotal,
-      })
-      .from(ranked)
-      .where(eq(ranked.rn, 1));
+      .from(stats)
+      .innerJoin(photoTab, eq(photoTab.photoId, coverId));
 
-    // 读取存储配置和封面缩略图，供后面拼接访问地址。
     const storageList = await storageService.getStorageList();
-    const photoStatMap = new Map(photoStatList.map((stat) => [stat.albumId, stat]));
+    const photoStatMap = new Map(photoStatList.map((stat) => [stat.albumId ?? 'default', stat]));
     this.sortAlbums(albumList, sort, photoStatMap);
-    const fileMap = await fileService.listByPhotoIds(photoStatList.map((stat) => stat.photoId));
 
-    // 把封面、模糊色和照片数量写回每个相册。
-    return albumList.map((album) => {
+    // 默认相册仅在存在未归类照片时追加到排序后的末尾。
+    const albums: (Album & { nameKey?: 'albums.default' })[] = [...albumList];
+    if (userId && photoStatMap.has('default')) {
+      albums.push({
+        albumId: 'default',
+        name: 'albums.default',
+        nameKey: 'albums.default',
+        description: '',
+        sort: 0,
+        public: AlbumPublicEnum.DISABLE,
+        createTime: '',
+        updateTime: '',
+        userId,
+      });
+    }
+
+    return albums.map((album) => {
       const stat = photoStatMap.get(album.albumId);
       const fileStorage = storageList.find((item) => item.storageId === stat?.storageId);
       const domain = formatHttpUrl(fileStorage?.domain);
-      const file = stat?.photoId
-        ? (fileMap.get(stat.photoId) ?? []).find((item) => item.type === FileTypeEnum.THUMBNAIL)
-        : null;
-
       return {
         ...album,
-        thumbnail: file?.key ? toMediaUrl(file.key, domain) : null,
+        thumbnail: stat?.thumbnail ? toMediaUrl(stat.thumbnail, domain) : null,
         thumbHash: stat?.thumbHash ?? null,
         photoTotal: Number(stat?.photoTotal ?? 0),
       };
     });
-  },
-
-  // 统计当前用户未关联相册的正常照片，并以拍摄时间最新的一张作为默认相册封面。
-  async getDefaultAlbum(userId: string): Promise<AlbumVo | null> {
-    // 统计未归入任何相册的正常照片，并取拍摄时间最新的一张作为封面。
-    const [coverPhoto] = await orm
-      .select({
-        photoId: photoTab.photoId,
-        storageId: photoTab.storageId,
-        thumbHash: photoTab.thumbHash,
-        photoTotal: sql<number>`count(*) over ()`.as('photo_total'),
-      })
-      .from(photoTab)
-      .where(and(
-        eq(photoTab.userId, userId),
-        eq(photoTab.status, PhotoStatusEnum.NORMAL),
-        notExists(orm.select({ id: albumPhotoTab.id }).from(albumPhotoTab)
-          .where(eq(albumPhotoTab.photoId, photoTab.photoId)))
-      ))
-      .orderBy(desc(photoTab.takenTime), desc(photoTab.photoId))
-      .limit(1);
-
-    // 没有未归类照片时不返回默认相册。
-    if (!coverPhoto) {
-      return null;
-    }
-
-    // 读取封面所在存储和缩略图，供拼接访问地址。
-    const storageList = await storageService.getStorageList();
-    const fileStorage = storageList.find((item) => item.storageId === coverPhoto.storageId);
-    const domain = formatHttpUrl(fileStorage?.domain);
-    const fileMap = await fileService.listByPhotoIds([coverPhoto.photoId]);
-    const thumbnail = (fileMap.get(coverPhoto.photoId) ?? [])
-      .find((file) => file.type === FileTypeEnum.THUMBNAIL)?.key ?? null;
-
-    // 组装默认相册，照片数量来自上面的统计。
-    return {
-      albumId: 'default',
-      name: 'albums.default',
-      nameKey: 'albums.default',
-      description: '',
-      sort: 0,
-      public: AlbumPublicEnum.DISABLE,
-      createTime: '',
-      updateTime: '',
-      userId,
-      thumbnail: thumbnail ? toMediaUrl(thumbnail, domain) : null,
-      thumbHash: coverPhoto.thumbHash,
-      photoTotal: Number(coverPhoto.photoTotal),
-    };
   },
 
   // 复用相册列表查询，排除默认相册后供选择列表使用。
@@ -532,7 +497,7 @@ const albumService = {
 
   // 查询当前用户回收站虚拟相册，并统计已回收照片数量和最新回收封面。
   async trash(userId: string): Promise<AlbumVo> {
-    const fileStorageList = await storageService.list();
+    const fileStorageList = await storageService.getStorageList();
     const photoList = await orm
       .select()
       .from(photoTab)
@@ -542,7 +507,7 @@ const albumService = {
       ))
       .orderBy(desc(photoTab.recycleTime))
     const coverPhoto = photoList[0];
-    const fileStorage = fileStorageList.list.find((item) => item.storageId === coverPhoto?.storageId);
+    const fileStorage = fileStorageList.find((item) => item.storageId === coverPhoto?.storageId);
     const domain = formatHttpUrl(fileStorage?.domain);
 
     const fileMap = coverPhoto

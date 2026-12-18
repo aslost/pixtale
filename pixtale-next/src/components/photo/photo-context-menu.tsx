@@ -82,6 +82,13 @@ export function PhotoContextMenu({
         <ContextMenuItem disabled={!downloadUrl} onSelect={download}>
           {t(video ? "downloadVideo" : "downloadImage")}
         </ContextMenuItem>
+        {!video && originalSrc && (
+          <ContextMenuItem asChild>
+            <a href={originalSrc} target="_blank" rel="noopener noreferrer">
+              {t("newTab")}
+            </a>
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

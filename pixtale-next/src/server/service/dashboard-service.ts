@@ -8,6 +8,7 @@ import {
 import { DASHBOARD_CPU_USAGE_CACHE_KEY, DASHBOARD_MEMORY_USAGE_CACHE_KEY } from '@/server/const/cache';
 import { isEdgeRuntime } from '@/server/const/runtime';
 import { cache } from '@/server/infra/cache';
+import { fileService } from '@/server/service/file-service';
 import { photoService } from '@/server/service/photo-service';
 import { storageService } from '@/server/service/storage-service';
 import { getWorkerMetrics } from '@/server/lib/system/worker';
@@ -34,7 +35,7 @@ const dashboardService = {
       photoService.getAllCount(),
       photoService.getVideoCount(),
       photoService.getTopTypeUsage(),
-      photoService.getAllSize(),
+      fileService.getAllSize(),
       storageService.getTopStorageUsage(),
       storageService.getDatabaseSize(),
     ]);
