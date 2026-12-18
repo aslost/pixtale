@@ -121,8 +121,55 @@ Future<dynamic> upload(
   required http.Client client,
   required Map<String, String> fields,
   required http.MultipartFile file,
+  List<http.MultipartFile> attachments = const [],
 }) async {
   final endpoint = '${baseUrl.replaceFirst(RegExp(r'/+$'), '')}$path';
+  final response = await _sendUpload(
+    client,
+    (abort, progress) =>
+        _UploadRequest(
+            'POST',
+            Uri.parse(endpoint),
+            abortTrigger: abort,
+            onProgress: progress,
+          )
+          ..headers[HttpHeaders.authorizationHeader] = token
+          ..fields.addAll(fields)
+          ..files.add(file)
+          ..files.addAll(attachments),
+  );
+  try {
+    return _responseData(response);
+  } on FormatException {
+    throw const ApiException('Invalid response');
+  }
+}
+
+/// 按预签名请求头直传文件。对象存储的状态码独立于应用登录状态。
+Future<void> putFile(
+  http.Client client,
+  Uri url,
+  Map<String, String> headers,
+  File file,
+) async {
+  final length = await file.length();
+  final response = await _sendUpload(
+    client,
+    (abort, progress) => _PutRequest(url, file, abort, progress)
+      ..contentLength = length
+      ..followRedirects = false
+      ..headers.addAll(headers),
+  );
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw ApiException('S3 HTTP ${response.statusCode}');
+  }
+}
+
+/// 表单和预签名直传共享空闲超时，单个请求超时只取消该请求。
+Future<http.Response> _sendUpload(
+  http.Client client,
+  http.BaseRequest Function(Future<void>, void Function()) createRequest,
+) async {
   final abort = Completer<void>();
   final timeout = Completer<http.Response>();
   Timer? idleTimer;
@@ -137,16 +184,7 @@ Future<dynamic> upload(
     });
   }
 
-  final request =
-      _UploadRequest(
-          'POST',
-          Uri.parse(endpoint),
-          abortTrigger: abort.future,
-          onProgress: onProgress,
-        )
-        ..headers[HttpHeaders.authorizationHeader] = token
-        ..fields.addAll(fields)
-        ..files.add(file);
+  final request = createRequest(abort.future, onProgress);
   try {
     onProgress();
     final response = await Future.any([
@@ -172,7 +210,7 @@ Future<dynamic> upload(
       })(),
       timeout.future,
     ]);
-    return _responseData(response);
+    return response;
   } on http.ClientException {
     throw const ApiException('Network error');
   } on SocketException {
@@ -208,6 +246,29 @@ class _UploadRequest extends http.MultipartRequest with http.Abortable {
       return chunk;
     }),
   );
+}
+
+/// 由 HTTP 客户端按需读取原始文件流，保留大视频上传时的背压。
+class _PutRequest extends http.BaseRequest with http.Abortable {
+  _PutRequest(Uri url, this.file, this.abortTrigger, this.onProgress)
+    : super('PUT', url);
+
+  final File file;
+  @override
+  final Future<void> abortTrigger;
+  final void Function() onProgress;
+
+  /// 每个文件分块被消费时重置空闲超时。
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(
+      file.openRead().map((chunk) {
+        if (chunk.isNotEmpty) onProgress();
+        return chunk;
+      }),
+    );
+  }
 }
 
 /// 统一二进制 GET 请求。

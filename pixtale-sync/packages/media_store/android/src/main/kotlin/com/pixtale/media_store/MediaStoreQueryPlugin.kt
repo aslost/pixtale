@@ -13,6 +13,7 @@ import io.flutter.plugin.common.MethodChannel.Result
 class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
     private lateinit var channel: MethodChannel
     private var context: Context? = null
+    private val uploads = EdgeJobs()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -22,6 +23,7 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
+            "sha1", "derive", "cancelMedia" -> uploads.handle(call, result)
             "querySizes" -> querySizes(call, result)
             "queryAlbums" ->
                 Thread {
@@ -115,6 +117,7 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        uploads.close()
         channel.setMethodCallHandler(null)
         context = null
     }

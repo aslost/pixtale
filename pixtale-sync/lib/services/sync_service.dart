@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:photo_manager/photo_manager.dart';
@@ -12,6 +13,7 @@ import 'package:pixtale_sync/models/storage.dart';
 import 'package:pixtale_sync/models/user.dart';
 import 'package:pixtale_sync/models/rule.dart';
 import 'package:pixtale_sync/request/request.dart';
+import 'package:pixtale_sync/request/edge_upload.dart';
 import 'package:pixtale_sync/request/sync.dart';
 import 'package:pixtale_sync/services/photo_service.dart';
 import 'package:pixtale_sync/services/log_service.dart';
@@ -133,6 +135,7 @@ class SyncService {
     publishActivity(const SyncActivity(stopping: true));
     if (_stopSignal?.isCompleted == false) _stopSignal!.complete();
     _client?.close();
+    if (Platform.isAndroid) unawaited(EdgeUpload.cancel());
     for (final token in _fileTokens.toList()) {
       unawaited(token.cancelRequest().catchError((Object _) {}));
     }
@@ -205,6 +208,7 @@ class SyncService {
     setCurrentAlbum(tasks.first.albumId);
     try {
       final storages = await _retry(api.getStorages);
+      final edge = Platform.isAndroid && await _retry(api.isEdgeRuntime);
       _checkStopped();
       await (_storageService ?? StorageService()).save(
         storages,
@@ -344,7 +348,10 @@ class SyncService {
           if (missing.isEmpty) continue;
           event = _LogEvent.readSyncSettings;
           final settings = await _settings.get();
-          final concurrency = settings.uploadConcurrency.clamp(1, 20);
+          final concurrency = settings.uploadConcurrency.clamp(
+            1,
+            edge ? 2 : 20,
+          );
 
           var next = 0;
 
@@ -362,6 +369,7 @@ class SyncService {
                   photo,
                   remoteAlbumId!,
                   storage,
+                  edge,
                 );
                 if (!accepted) continue;
                 _checkStopped();
@@ -538,6 +546,7 @@ class SyncService {
     SyncPhoto photo,
     String albumId,
     Storage storage,
+    bool edge,
   ) async {
     final token = PMCancelToken();
     _fileTokens.add(token);
@@ -547,6 +556,26 @@ class SyncService {
       if (!isAllowedMediaHeader(await readMediaHeader(file))) return false;
       // 重试保留相同锁，防止服务端并行处理同一份上传。
       final lock = '${DateTime.now().microsecondsSinceEpoch}-${photo.id}';
+      if (edge) {
+        final upload = EdgeUpload(
+          api,
+          photo,
+          file,
+          albumId,
+          storage,
+          lock,
+          _checkStopped,
+        );
+        try {
+          await upload.checksum();
+          if (await _retry(upload.exists)) return true;
+          await upload.derive();
+          await _retry(upload.send);
+          return true;
+        } finally {
+          await upload.dispose();
+        }
+      }
       await _retry(
         () => api.uploadPhoto(photo, file, albumId, storage.id, lock),
       );

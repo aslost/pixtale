@@ -29,7 +29,7 @@ class MobilePhotoService extends PhotoService {
   /// 读取系统相册。Android 一次 MediaStore 查询并按更新时间倒序。
   @override
   Future<List<PhotoAlbum>> listAlbums() async {
-    final permission = await PhotoManager.requestPermissionExtend();
+    final permission = await PhotoService.requestPhotoAccess();
     if (!permission.hasAccess) {
       throw const ApiException(
         'Photo access is required to choose albums',

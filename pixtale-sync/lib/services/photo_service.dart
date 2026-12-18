@@ -33,9 +33,27 @@ class PhotoService {
     );
   }
 
+  /// 允许 Android 读取原件中的拍摄位置，用户只授权图库时仍可同步。
+  static Future<PermissionState> requestPhotoAccess() async {
+    final permission = await PhotoManager.requestPermissionExtend(
+      requestOption: const PermissionRequestOption(
+        androidPermission: AndroidPermission(
+          type: RequestType.common,
+          mediaLocation: true,
+        ),
+      ),
+    );
+    if (Platform.isAndroid && !permission.hasAccess) {
+      return PhotoManager.getPermissionState(
+        requestOption: const PermissionRequestOption(),
+      );
+    }
+    return permission;
+  }
+
   /// 检查照片访问权限。
   Future<void> checkPermission() async {
-    final permission = await PhotoManager.requestPermissionExtend();
+    final permission = await requestPhotoAccess();
     if (!permission.hasAccess) {
       throw const ApiException(
         'Photo access is required',

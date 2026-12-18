@@ -20,6 +20,17 @@ class SyncApi {
   final User user;
   final http.Client client;
 
+  /// 每轮重新读取部署环境，旧版 Node 服务没有此接口。
+  Future<bool> isEdgeRuntime() async {
+    try {
+      final data = await _post<Map<String, dynamic>>('/api/setting/runtime');
+      return data['runtime'] == 'edge';
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) return false;
+      rethrow;
+    }
+  }
+
   /// 查询当前可用存储，沿用本轮可取消的连接。
   Future<List<Storage>> getStorages() =>
       storage_request.listStorages(user, client: client);

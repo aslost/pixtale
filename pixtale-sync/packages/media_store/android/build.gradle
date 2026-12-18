@@ -22,6 +22,11 @@ allprojects {
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
 
+dependencies {
+    implementation 'org.opencv:opencv:4.12.0'
+    implementation 'com.drewnoakes:metadata-extractor:2.22.0'
+}
+
 android {
     namespace = "com.pixtale.media_store"
     compileSdk = 35
