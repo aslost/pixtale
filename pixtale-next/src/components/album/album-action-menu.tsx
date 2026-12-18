@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowUpToLine, BrushCleaningIcon, GlobeIcon, LockIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { BrushCleaningIcon, GlobeIcon, LockIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { Button } from "@/components/ui/button"
@@ -20,7 +20,6 @@ interface AlbumActionMenuProps {
   // 当前按钮图标是否显示阴影。
   shadow?: boolean
   onRename: () => void
-  onTop: () => void
   onPublic: () => void
   public: number
   onRecycle?: () => void
@@ -28,7 +27,7 @@ interface AlbumActionMenuProps {
 }
 
 // 渲染相册卡片右上角的更多操作菜单。
-export function AlbumActionMenu({ albumId, shadow = true, onRename, onTop, onPublic, public: publicStatus, onRecycle, onDelete }: AlbumActionMenuProps) {
+export function AlbumActionMenu({ albumId, shadow = true, onRename, onPublic, public: publicStatus, onRecycle, onDelete }: AlbumActionMenuProps) {
   const t = useTranslations("albums")
   // 默认相册仅提供清理操作。
   const isDefaultAlbum = albumId === "default"
@@ -59,10 +58,6 @@ export function AlbumActionMenu({ albumId, shadow = true, onRename, onTop, onPub
             <DropdownMenuItem onSelect={onRename}>
               <PencilIcon />
               {t("actions.rename")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onTop}>
-              <ArrowUpToLine />
-              {t("actions.pin")}
             </DropdownMenuItem>
             <DropdownMenuItem className="hidden" onSelect={onPublic}>
               {publicStatus === AlbumPublicEnum.ENABLE ? <LockIcon /> : <GlobeIcon />}

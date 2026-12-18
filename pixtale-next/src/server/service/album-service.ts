@@ -1,14 +1,14 @@
-import { and, asc, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { createId } from '@/server/lib/id';
 import { type Album, albumTab } from '@/server/entity/album';
 import { albumPhotoTab } from '@/server/entity/album-photo';
 import { photoTab } from '@/server/entity/photo';
 import { orm } from '@/server/infra/db';
 import BizError from '@/server/error/biz-error';
-import { type AlbumAddBo, type AlbumAddMissingPhotoBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo, type AlbumSetTopBo } from '@/server/entity/bo/album';
+import { type AlbumAddBo, type AlbumAddMissingPhotoBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo } from '@/server/entity/bo/album';
 import { isEdgeRuntime } from '@/server/const/runtime';
 import { PhotoStatusEnum } from '@/server/enums/photo-enum';
-import { AlbumPublicEnum } from '@/server/enums/album-enum';
+import { type AlbumSort, AlbumPublicEnum } from '@/server/enums/album-enum';
 import { type AlbumVo } from '@/server/entity/vo/album';
 import { storageService } from '@/server/service/storage-service';
 import { formatHttpUrl, toMediaUrl } from '@/lib/url';
@@ -16,9 +16,10 @@ import { fileService } from '@/server/service/file-service';
 import { type File } from '@/server/entity/file';
 import { FileTypeEnum } from '@/server/enums/file-enum';
 
-// 这个模块处理相册数据写入相关业务。
+// 这个模块处理相册查询和写入。
 
 const albumService = {
+  albumNames: new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' }),
 
   // 按名称查询当前用户的相册。
   async getByName(name: string, userId: string): Promise<Album | null> {
@@ -41,20 +42,19 @@ const albumService = {
   },
 
   // 查询当前用户的全部相册列表。
-  async list(userId: string): Promise<AlbumVo[]> {
+  async list(sort: AlbumSort, userId: string): Promise<AlbumVo[]> {
 
     const albumList = await orm
       .select()
       .from(albumTab)
-      .where(eq(albumTab.userId, userId))
-      .orderBy(desc(albumTab.sort), asc(albumTab.createTime));
+      .where(eq(albumTab.userId, userId));
 
     if (!albumList.length) {
       const defaultAlbum = await this.getDefaultAlbum(userId);
       return defaultAlbum ? [defaultAlbum] : [];
     }
 
-    const list = await this.buildAlbumVoList(albumList, userId);
+    const list = await this.buildAlbumVoList(albumList, sort, userId);
 
     const defaultAlbum = await this.getDefaultAlbum(userId);
     if (defaultAlbum) {
@@ -64,7 +64,7 @@ const albumService = {
   },
 
   // 给相册补上封面、缩略图和正常照片数量。传入 userId 时只统计该用户的照片。
-  async buildAlbumVoList(albumList: Album[], userId?: string): Promise<AlbumVo[]> {
+  async buildAlbumVoList(albumList: Album[], sort: AlbumSort, userId?: string): Promise<AlbumVo[]> {
     // 只统计正常照片。传入用户时再限定为该用户的照片。
     const whereList = [eq(photoTab.status, PhotoStatusEnum.NORMAL)];
 
@@ -77,6 +77,7 @@ const albumService = {
       .select({
         albumId: albumPhotoTab.albumId,
         photoId: photoTab.photoId,
+        takenTime: photoTab.takenTime,
         thumbHash: photoTab.thumbHash,
         storageId: photoTab.storageId,
         photoTotal: sql<number>`count(*) over (partition by ${albumPhotoTab.albumId})`.as('photo_total'),
@@ -91,6 +92,7 @@ const albumService = {
       .select({
         albumId: ranked.albumId,
         photoId: ranked.photoId,
+        takenTime: ranked.takenTime,
         thumbHash: ranked.thumbHash,
         storageId: ranked.storageId,
         photoTotal: ranked.photoTotal,
@@ -101,6 +103,7 @@ const albumService = {
     // 读取存储配置和封面缩略图，供后面拼接访问地址。
     const storageList = await storageService.getStorageList();
     const photoStatMap = new Map(photoStatList.map((stat) => [stat.albumId, stat]));
+    this.sortAlbums(albumList, sort, photoStatMap);
     const fileMap = await fileService.listByPhotoIds(photoStatList.map((stat) => stat.photoId));
 
     // 把封面、模糊色和照片数量写回每个相册。
@@ -172,24 +175,23 @@ const albumService = {
   },
 
   // 复用相册列表查询，排除默认相册后供选择列表使用。
-  async select(userId: string): Promise<AlbumVo[]> {
-    const list = await this.list(userId);
+  async select(sort: AlbumSort, userId: string): Promise<AlbumVo[]> {
+    const list = await this.list(sort, userId);
     return list.filter((album) => album.albumId !== 'default');
   },
 
   // 查询所有公开相册列表，不要求登录用户身份。
-  async publicList(): Promise<AlbumVo[]> {
+  async publicList(sort: AlbumSort): Promise<AlbumVo[]> {
     const albumList = await orm
       .select()
       .from(albumTab)
-      .where(eq(albumTab.public, AlbumPublicEnum.ENABLE))
-      .orderBy(desc(albumTab.sort), asc(albumTab.createTime));
+      .where(eq(albumTab.public, AlbumPublicEnum.ENABLE));
 
     if (!albumList.length) {
       return [];
     }
 
-    return this.buildAlbumVoList(albumList);
+    return this.buildAlbumVoList(albumList, sort);
   },
 
   // 查询指定的公开相册。
@@ -306,13 +308,15 @@ const albumService = {
         }))
     ));
 
+    if (!rows.length) return;
+
     const batchSize = 30;
     if (isEdgeRuntime() && rows.length > batchSize) {
       // 每条关联占 3 个参数，D1 每次最多写入 30 条关联。
       for (let start = 0; start < rows.length; start += batchSize) {
         await orm.insert(albumPhotoTab).values(rows.slice(start, start + batchSize));
       }
-    } else if (rows.length) {
+    } else {
       await orm.insert(albumPhotoTab).values(rows);
     }
   },
@@ -416,19 +420,6 @@ const albumService = {
     await orm.update(albumTab)
       .set({
         name,
-        updateTime: new Date().toISOString()
-      })
-      .where(and(
-        eq(albumTab.albumId, params.albumId),
-        eq(albumTab.userId, userId)
-      ));
-  },
-
-  // 把当前用户指定相册置顶。
-  async setTop(params: AlbumSetTopBo, userId: string): Promise<void> {
-    await orm.update(albumTab)
-      .set({
-        sort: Date.now(),
         updateTime: new Date().toISOString()
       })
       .where(and(
@@ -577,6 +568,28 @@ const albumService = {
       thumbHash: coverPhoto?.thumbHash ?? null,
       photoTotal: photoList.length
     };
+  },
+
+  // 查询后在内存排序，时间相同按名称排列，同名相册按 ID 保持稳定顺序。
+  sortAlbums(albums: Album[], sort: AlbumSort, covers: ReadonlyMap<string, { takenTime: string | null }>): void {
+    // 每个相册只解析一次时间，空相册和缺少有效拍摄时间的相册排在最后。
+    const times = new Map<string, number>();
+    if (sort !== 'name') {
+      for (const album of albums) {
+        const date = sort === 'taken' ? covers.get(album.albumId)?.takenTime : album.createTime;
+        const time = Date.parse(date ?? '');
+        if (Number.isFinite(time)) times.set(album.albumId, time);
+      }
+    }
+
+    albums.sort((a, b) => {
+      if (sort !== 'name') {
+        const first = times.get(a.albumId) ?? -Infinity;
+        const second = times.get(b.albumId) ?? -Infinity;
+        if (first !== second) return second - first;
+      }
+      return this.albumNames.compare(a.name, b.name) || a.albumId.localeCompare(b.albumId);
+    });
   },
 }
 

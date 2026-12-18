@@ -2,18 +2,19 @@
 
 import { createContext, useContext } from "react"
 
+import type { AlbumSort } from "@/server/enums/album-enum"
 import { type AlbumVo } from "@/server/entity/vo/album"
 
 interface AlbumContextValue {
+  // sort 对应服务端本次查询使用的排序方式。
+  sort: AlbumSort
   // initialAlbums 保存服务端查询到的全部相册。
   initialAlbums: AlbumVo[]
 }
 
-interface AlbumProviderProps {
+interface AlbumProviderProps extends AlbumContextValue {
   // children 是 /album 路由下的页面内容。
   children: React.ReactNode
-  // initialAlbums 保存服务端查询到的全部相册。
-  initialAlbums: AlbumVo[]
 }
 
 const AlbumContext = createContext<AlbumContextValue | null>(null)
@@ -30,9 +31,9 @@ function useAlbumContext() {
 }
 
 // 给相册路由下的客户端组件提供服务端预取相册。
-function AlbumProvider({ children, initialAlbums }: AlbumProviderProps) {
+function AlbumProvider({ children, initialAlbums, sort }: AlbumProviderProps) {
   return (
-    <AlbumContext.Provider value={{ initialAlbums }}>
+    <AlbumContext.Provider value={{ initialAlbums, sort }}>
       {children}
     </AlbumContext.Provider>
   )

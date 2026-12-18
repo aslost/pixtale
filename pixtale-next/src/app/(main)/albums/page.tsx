@@ -10,6 +10,15 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
+import { ListSortAscending } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import {
   SidebarProvider,
@@ -22,8 +31,9 @@ import { useRouter } from "next/navigation"
 import { useAlbumContext } from "./provider"
 import { useApp } from "@/app/(main)/provider"
 import { useAlbumStore } from "@/store/album-store"
-import { albumAdd, albumDelete, albumRecycle, albumSetName, albumSetPublic, albumSetTop } from "@/request/album"
-import { AlbumPublicEnum } from "@/server/enums/album-enum"
+import { albumAdd, albumDelete, albumRecycle, albumSetName, albumSetPublic } from "@/request/album"
+import { TOKEN_COOKIE_MAX_AGE } from "@/server/const/global"
+import { ALBUM_SORT_COOKIE, AlbumPublicEnum, albumSortOptions, parseAlbumSort } from "@/server/enums/album-enum"
 import { type AlbumVo } from "@/server/entity/vo/album"
 import { useTranslations } from "next-intl"
 
@@ -35,14 +45,10 @@ const AlbumMasonry = dynamic(
 export default function Page() {
   const t = useTranslations("albums")
   const router = useRouter()
-  const { initialAlbums } = useAlbumContext()
+  const { initialAlbums, sort } = useAlbumContext()
   const { sidebarOpen, setSidebarOpen, refreshAlbums } = useApp()
   // refreshKey 大于零表示照片变更后需要重新读取相册统计和封面。
   const refreshKey = useAlbumStore((state) => state.refreshKey)
-  // albums 保存当前页面展示的相册列表，并跟随服务端数据更新。
-  const [albums, setAlbums] = useState<AlbumVo[]>(initialAlbums)
-  // albumListKey 用于强制刷新相册瀑布流布局。
-  const [albumListKey, setAlbumListKey] = useState(0)
   // renameOpen 控制修改名字弹框的打开状态。
   const [renameOpen, setRenameOpen] = useState(false)
   // renamingAlbum 保存当前正在修改名字的相册。
@@ -63,12 +69,6 @@ export default function Page() {
       router.refresh()
     }
   }, [refreshKey, router])
-
-  // 服务端相册数据变化后同步列表，并重新计算瀑布流布局。
-  useLayoutEffect(() => {
-    setAlbums(initialAlbums)
-    setAlbumListKey((prev) => prev + 1)
-  }, [initialAlbums])
 
   useLayoutEffect(() => {
     // 仅从相册照片页返回时恢复内存中记录的位置，整页刷新时状态为 0 并回到顶部。
@@ -91,7 +91,14 @@ export default function Page() {
     await refreshAlbums()
   }
 
-  // 添加相册，并把新相册展示到列表顶部。
+  // 保存排序偏好，刷新服务端相册列表和全局选择列表。
+  function changeAlbumSort(value: string) {
+    const nextSort = parseAlbumSort(value)
+    document.cookie = `${ALBUM_SORT_COOKIE}=${nextSort}; path=/; max-age=${TOKEN_COOKIE_MAX_AGE}`
+    void refreshAlbumData()
+  }
+
+  // 添加相册后按当前排序方式刷新列表。
   function addAlbum(name: string) {
     albumAdd({ name }).then(() => {
       void refreshAlbumData()
@@ -102,15 +109,6 @@ export default function Page() {
   function renameAlbum(album: AlbumVo) {
     setRenamingAlbum(album)
     setRenameOpen(true)
-  }
-
-  // 处理相册置顶操作。
-  function topAlbum(album: AlbumVo) {
-    albumSetTop({
-      albumId: album.albumId,
-    }).then(() => {
-      void refreshAlbumData()
-    })
   }
 
   // 切换相册公开状态并刷新当前相册列表。
@@ -259,17 +257,37 @@ export default function Page() {
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
-            <div className="fixed right-0 top-0 flex h-12 items-center gap-3 px-3">
+            <div className="fixed right-0 top-0 flex h-12 items-center gap-1 px-3">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={t("sort.label")}
+                    title={t("sort.label")}
+                  >
+                    <ListSortAscending />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuRadioGroup value={sort} onValueChange={changeAlbumSort}>
+                    {albumSortOptions.map((option) => (
+                      <DropdownMenuRadioItem key={option} value={option}>
+                        {t(`sort.${option}`)}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <AlbumAddDialog title={t("addTitle")} onNameConfirm={addAlbum} />
             </div>
           </header>
           <div className="px-4 pt-1 md:pt-2 md:px-5">
             <AlbumMasonry
-            albums={albums}
-            resetKey={albumListKey}
-            sidebarOpen={sidebarOpen}
-            onAlbumRename={renameAlbum}
-              onAlbumTop={topAlbum}
+              albums={initialAlbums}
+              sidebarOpen={sidebarOpen}
+              onAlbumRename={renameAlbum}
               onAlbumPublic={changeAlbumPublic}
               onAlbumRecycle={openRecycleAlbum}
               onAlbumDelete={openDeleteAlbum}

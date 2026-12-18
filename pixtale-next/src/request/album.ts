@@ -1,6 +1,6 @@
 import { http } from "@/request/request";
 import { type Album } from "@/server/entity/album";
-import { type AlbumAddBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo, type AlbumSetTopBo } from "@/server/entity/bo/album";
+import { type AlbumAddBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo } from "@/server/entity/bo/album";
 import { type AlbumVo } from "@/server/entity/vo/album";
 
 // 这个模块封装相册相关接口请求。
@@ -43,11 +43,6 @@ export function albumRecycle(params: AlbumRecycleBo) {
 // 修改相册名称。
 export function albumSetName(params: AlbumSetNameBo) {
   return http.post<void>('/album/setName', params);
-}
-
-// 置顶相册。
-export function albumSetTop(params: AlbumSetTopBo) {
-  return http.post<void>('/album/setTop', params);
 }
 
 // 修改相册公开状态。

@@ -18,14 +18,13 @@ type AlbumCardProps = Partial<RenderComponentProps<AlbumVo>> & {
   href?: string
   showPublicLabel?: boolean
   onRename?: (album: AlbumVo) => void
-  onTop?: (album: AlbumVo) => void
   onPublic?: (album: AlbumVo) => void
   onRecycle?: (album: AlbumVo) => void
   onDelete?: (album: AlbumVo) => void
 }
 
 // 渲染虚拟列表中的单个相册卡片。
-export function AlbumCard({ data, width, href, showPublicLabel = true, onRename, onTop, onPublic, onRecycle, onDelete }: AlbumCardProps) {
+export function AlbumCard({ data, width, href, showPublicLabel = true, onRename, onPublic, onRecycle, onDelete }: AlbumCardProps) {
   const t = useTranslations()
   const router = useRouter()
   const albumHref = href ?? `/albums/${data.albumId}` // 相册照片列表的跳转和预取共用地址。
@@ -49,11 +48,6 @@ export function AlbumCard({ data, width, href, showPublicLabel = true, onRename,
   // 把重命名操作和当前相册交给上层页面。
   function renameAlbum() {
     onRename?.(data)
-  }
-
-  // 把置顶操作和当前相册交给上层页面。
-  function topAlbum() {
-    onTop?.(data)
   }
 
   // 把删除操作和当前相册交给上层页面。
@@ -119,13 +113,12 @@ export function AlbumCard({ data, width, href, showPublicLabel = true, onRename,
           </div>
         </div>
       </Link>
-      {onRename && onTop && onPublic && onDelete && (
+      {onRename && onPublic && onDelete && (
         <div className="absolute top-[4px] right-[4px] z-10">
           <AlbumActionMenu
             albumId={data.albumId}
             shadow={Boolean(thumbnailSrc)}
             onRename={renameAlbum}
-            onTop={topAlbum}
             onPublic={changePublic}
             public={data.public}
             onRecycle={onRecycle ? recycleAlbum : undefined}

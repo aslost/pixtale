@@ -1,21 +1,25 @@
 import { app } from '../hono/hono';
 import { Context } from 'hono';
+import { getCookie } from 'hono/cookie';
+import { ALBUM_SORT_COOKIE, parseAlbumSort } from '@/server/enums/album-enum';
 import result from '@/server/model/result';
 import { getUserId } from '@/server/security/context';
 import { albumService } from '@/server/service/album-service';
-import { type AlbumAddBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo, type AlbumSetTopBo } from '@/server/entity/bo/album';
+import { type AlbumAddBo, type AlbumAddPhotoBo, type AlbumDeleteBo, type AlbumRecycleBo, type AlbumRemovePhotoBo, type AlbumSetNameBo, type AlbumSetPublicBo } from '@/server/entity/bo/album';
 
 // 这个模块注册相册相关接口。
 
 // 查询当前用户的相册列表。
 app.post('/album/list', async (c: Context) => {
-  const data = await albumService.list(getUserId());
+  const sort = parseAlbumSort(getCookie(c, ALBUM_SORT_COOKIE));
+  const data = await albumService.list(sort, getUserId());
   return c.json(result.ok(data));
 });
 
 // 查询当前用户可选择的相册列表。
 app.post('/album/select', async (c: Context) => {
-  const data = await albumService.select(getUserId());
+  const sort = parseAlbumSort(getCookie(c, ALBUM_SORT_COOKIE));
+  const data = await albumService.select(sort, getUserId());
   return c.json(result.ok(data));
 });
 
@@ -50,13 +54,6 @@ app.post('/album/removePhoto', async (c: Context) => {
 app.post('/album/setName', async (c: Context) => {
   const body = await c.req.json<AlbumSetNameBo>();
   await albumService.setName(body, getUserId());
-  return c.json(result.ok());
-});
-
-// 把当前用户指定相册置顶。
-app.post('/album/setTop', async (c: Context) => {
-  const body = await c.req.json<AlbumSetTopBo>();
-  await albumService.setTop(body, getUserId());
   return c.json(result.ok());
 });
 

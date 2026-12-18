@@ -32,13 +32,9 @@ interface AlbumSetNameBo {
   name: string;
 }
 
-interface AlbumSetTopBo {
-  albumId: string;
-}
-
 interface AlbumSetPublicBo {
   albumId: string;
   public: number;
 }
 
-export type { AlbumAddBo, AlbumAddMissingPhotoBo, AlbumAddPhotoBo, AlbumDeleteBo, AlbumRecycleBo, AlbumRemovePhotoBo, AlbumSetNameBo, AlbumSetPublicBo, AlbumSetTopBo };
+export type { AlbumAddBo, AlbumAddMissingPhotoBo, AlbumAddPhotoBo, AlbumDeleteBo, AlbumRecycleBo, AlbumRemovePhotoBo, AlbumSetNameBo, AlbumSetPublicBo };

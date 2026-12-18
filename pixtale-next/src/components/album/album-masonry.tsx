@@ -18,7 +18,6 @@ interface AlbumMasonryProps {
   albumHref?: (album: AlbumVo) => string
   showPublicLabel?: boolean
   onAlbumRename?: (album: AlbumVo) => void
-  onAlbumTop?: (album: AlbumVo) => void
   onAlbumPublic?: (album: AlbumVo) => void
   onAlbumRecycle?: (album: AlbumVo) => void
   onAlbumDelete?: (album: AlbumVo) => void
@@ -70,7 +69,7 @@ function syncAlbumPositioner(items: AlbumVo[], columnWidth: number, positioner: 
 }
 
 // 渲染相册虚拟滚动列表。
-export function AlbumMasonry({ albums, resetKey = 0, sidebarOpen = false, albumHref, showPublicLabel = true, onAlbumRename, onAlbumTop, onAlbumPublic, onAlbumRecycle, onAlbumDelete }: AlbumMasonryProps) {
+export function AlbumMasonry({ albums, resetKey = 0, sidebarOpen = false, albumHref, showPublicLabel = true, onAlbumRename, onAlbumPublic, onAlbumRecycle, onAlbumDelete }: AlbumMasonryProps) {
   // wrapRef 用于监听相册列表外层真实可视宽度。
   const wrapRef = useRef<HTMLDivElement | null>(null)
   // windowHeight 用于告诉 masonic 当前虚拟滚动可视高度。
@@ -87,7 +86,8 @@ export function AlbumMasonry({ albums, resetKey = 0, sidebarOpen = false, albumH
       columnGutter: innerWidth < 768 ? 16 : 20,
       rowGutter: innerWidth < 768 ? 16 : 20,
     },
-    [resetKey]
+    // 服务端返回新顺序后，按新的相册索引重新计算布局。
+    [resetKey, albums]
   )
 
   syncAlbumPositioner(albums, positioner.columnWidth, positioner)
@@ -208,7 +208,6 @@ export function AlbumMasonry({ albums, resetKey = 0, sidebarOpen = false, albumH
             href={albumHref?.(props.data)}
             showPublicLabel={showPublicLabel}
             onRename={onAlbumRename}
-            onTop={onAlbumTop}
             onPublic={onAlbumPublic}
             onRecycle={onAlbumRecycle}
             onDelete={onAlbumDelete}
