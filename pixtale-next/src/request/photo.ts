@@ -5,13 +5,13 @@ import { type PhotoAddResultVo, type PhotoExistsVo, type PhotoTakenDateVo, type 
 // 这个模块封装照片相关接口请求。
 
 // 分页按条件查询照片列表。
-export function photoList(params: PhotoListBo) {
-  return http.post<PageVo<PhotoVo>>('/photo/list', params, { priority: 'high' });
+export function photoList(params: PhotoListBo, config?: RequestConfig) {
+  return http.post<PageVo<PhotoVo>>('/photo/list', params, { priority: 'high', ...config });
 }
 
 // 分页查询公开相册中的照片列表。
-export function publicPhotoList(params: PhotoListBo) {
-  return http.post<PageVo<PhotoVo>>('/photo/publicList', params, { priority: 'high' });
+export function publicPhotoList(params: PhotoListBo, config?: RequestConfig) {
+  return http.post<PageVo<PhotoVo>>('/photo/publicList', params, { priority: 'high', ...config });
 }
 
 // 按天查询存在照片的拍摄日期及照片数量。
