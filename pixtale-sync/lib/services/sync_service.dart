@@ -577,7 +577,6 @@ class SyncService {
         );
         try {
           await upload.checksum();
-          if (await _retry(upload.exists)) return true;
           await upload.derive();
           await _retry(upload.send);
           return true;

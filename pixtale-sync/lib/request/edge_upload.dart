@@ -64,16 +64,6 @@ class EdgeUpload {
         : await _windows.checksum(file, checkStopped);
   }
 
-  /// 与 Web 一样先查重，重复时由服务端补相册关联。
-  Future<bool> exists() async {
-    final data = await _post('/api/photo/exists', {
-      'checksum': _sha1,
-      'name': photo.name,
-      'albumId': albumId,
-    });
-    return data['duplicate'] == true;
-  }
-
   /// 原生层生成两个文件，仅把尺寸、哈希和 EXIF 传回 Dart。
   Future<void> derive() async {
     _type = photo.mimeType == 'application/octet-stream'

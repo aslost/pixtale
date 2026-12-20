@@ -21,7 +21,7 @@ const allowedImageExtensions = {
 };
 
 /// 允许上传的视频扩展名。
-const allowedVideoExtensions = {'.mp4', '.mov', '.webm', '.mkv', '.avi'};
+const allowedVideoExtensions = {'.mp4', '.mov'};
 
 /// 文件头识别结果里允许上传的图片 MIME。
 const _allowedImageMimeTypes = {
@@ -34,13 +34,7 @@ const _allowedImageMimeTypes = {
 };
 
 /// 文件头识别结果里允许上传的视频 MIME。
-const _allowedVideoMimeTypes = {
-  'video/mp4',
-  'video/quicktime',
-  'video/webm',
-  'video/x-matroska',
-  'video/x-msvideo',
-};
+const _allowedVideoMimeTypes = {'video/mp4', 'video/quicktime'};
 
 /// MP4 和 MOV 的 ftyp 品牌。3GP、M4V 等其他品牌不在其中。
 const _videoBrands = {
@@ -92,9 +86,7 @@ bool isAllowedMediaHeader(List<int> bytes) {
   final mimeType = lookupMimeType('header', headerBytes: bytes);
   if (_allowedImageMimeTypes.contains(mimeType)) return true;
   if (_allowedVideoMimeTypes.contains(mimeType)) return true;
-  // WebM 和 MKV 的 EBML 头会被识别成 audio/weba。
-  if (mimeType == 'audio/weba') return true;
-  return _isMp4OrMov(bytes) || _isAvi(bytes);
+  return _isMp4OrMov(bytes);
 }
 
 /// ftyp 品牌是否属于 MP4 或 MOV。mime 包只认识其中一部分 MP4。
@@ -107,19 +99,6 @@ bool _isMp4OrMov(List<int> bytes) {
     return false;
   }
   return _videoBrands.contains(String.fromCharCodes(bytes.sublist(8, 12)));
-}
-
-/// RIFF 容器的类型是否为 AVI。
-bool _isAvi(List<int> bytes) {
-  if (bytes.length < 12) return false;
-  return bytes[0] == 0x52 &&
-      bytes[1] == 0x49 &&
-      bytes[2] == 0x46 &&
-      bytes[3] == 0x46 &&
-      bytes[8] == 0x41 &&
-      bytes[9] == 0x56 &&
-      bytes[10] == 0x49 &&
-      bytes[11] == 0x20;
 }
 
 /// 扫描出的本地照片，文件大小仅用于本轮查重。

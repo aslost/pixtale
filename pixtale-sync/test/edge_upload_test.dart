@@ -100,9 +100,6 @@ void main() {
         }
         final body = jsonDecode(request.body);
         switch (request.url.path) {
-          case '/api/photo/exists':
-            expect(body['checksum'], 'hash');
-            return http.Response('{"duplicate":false}', 200);
           case '/api/storage/getUploadUrl':
             return http.Response(
               jsonEncode({
@@ -142,7 +139,6 @@ void main() {
         () {},
       );
       await upload.checksum();
-      expect(await upload.exists(), false);
       await upload.derive();
       if (direct) {
         await expectLater(upload.send(), throwsA(isA<ApiException>()));

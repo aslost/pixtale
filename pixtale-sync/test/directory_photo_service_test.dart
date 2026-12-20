@@ -206,9 +206,6 @@ void main() {
       'photo.mp4': heic,
       'movie.mp4': mp4,
       'clip.mov': mov,
-      'browser.webm': ebml,
-      'film.mkv': ebml,
-      'old.avi': avi,
     };
     for (final entry in accepted.entries) {
       await File(p.join(directory.path, entry.key)).writeAsBytes(entry.value);
@@ -237,6 +234,14 @@ void main() {
       'broken.hif',
       'bad.mp4',
       'renamed.mp4',
+      'browser.webm',
+      'upper.WEBM',
+      'film.mkv',
+      'upper.MKV',
+      'mkv-header.mp4',
+      'old.avi',
+      'upper.AVI',
+      'avi-header.mp4',
       'phone.m4v',
       'disc.mpg',
       'disc.mpeg',
@@ -253,6 +258,9 @@ void main() {
       final bytes = switch (name) {
         'g.avif' => avif,
         'renamed.mp4' => gp,
+        'browser.webm' || 'upper.WEBM' => ebml,
+        'film.mkv' || 'upper.MKV' || 'mkv-header.mp4' => ebml,
+        'old.avi' || 'upper.AVI' || 'avi-header.mp4' => avi,
         _ => const [1, 2, 3],
       };
       await File(p.join(directory.path, name)).writeAsBytes(bytes);
@@ -290,18 +298,6 @@ void main() {
     expect(
       photos.singleWhere((photo) => photo.name == 'clip.mov').mimeType,
       'video/quicktime',
-    );
-    expect(
-      photos.singleWhere((photo) => photo.name == 'browser.webm').mimeType,
-      'video/webm',
-    );
-    expect(
-      photos.singleWhere((photo) => photo.name == 'film.mkv').mimeType,
-      'video/x-matroska',
-    );
-    expect(
-      photos.singleWhere((photo) => photo.name == 'old.avi').mimeType,
-      'video/x-msvideo',
     );
   });
 }

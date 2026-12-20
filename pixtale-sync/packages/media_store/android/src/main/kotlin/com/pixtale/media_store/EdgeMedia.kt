@@ -104,15 +104,16 @@ private fun readVideo(file: File): Source {
         reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let {
             exif.put("Duration", (it / 1000.0).roundToInt())
         }
-        // 按索引取帧要求容器提供总帧数，缺少索引或旧系统按起点时间取帧。
-        val bitmap = if (Build.VERSION.SDK_INT >= 28 &&
-            (reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
-                ?.toLongOrNull() ?: 0L) > 0L
-        ) {
-            reader.getFrameAtIndex(0)
-        } else {
-            reader.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)
-        } ?: throw IOException("Cannot decode video cover")
+        // 优先取第 0 帧，旧系统或按索引解码失败时改取最靠近起点的关键帧。
+        val firstFrame = if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                reader.getFrameAtIndex(0)
+            } catch (_: RuntimeException) {
+                null
+            }
+        } else null
+        val bitmap = firstFrame ?: reader.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: throw IOException("Cannot decode video cover")
         return Source(bitmap, size, exif)
     } finally {
         reader.release()
