@@ -20,8 +20,9 @@ import 'package:pixtale_sync/services/user_service.dart';
 /// 页面只连接服务，离开页面不会终止 Android 同步。
 class ForegroundSyncService extends SyncService {
   /// 创建前台服务代理，可替换照片权限检查以测试启动流程。
-  ForegroundSyncService({PhotoService? photos})
-    : _photos = photos ?? PhotoService.create();
+  ForegroundSyncService({PhotoService? photos, SettingsService? settings})
+    : _photos = photos ?? PhotoService.create(),
+      _settings = settings ?? SettingsService.instance;
 
   /// 主隔离区只初始化一次通信端口。
   static bool _initialized = false;
@@ -62,11 +63,14 @@ class ForegroundSyncService extends SyncService {
 
   /// 当前页面连接、结束信号和系统服务状态检查。
   final PhotoService _photos;
+  final SettingsService _settings;
   Future<void>? _operation;
   Completer<String?>? _finished;
   Timer? _watchdog;
+  Timer? _stopTimer;
   bool _checking = false;
   bool _received = false;
+  bool _receivedFinished = false;
   bool _stopRequested = false;
   bool _detached = false;
 
@@ -80,7 +84,8 @@ class ForegroundSyncService extends SyncService {
 
   /// 查询系统服务，不依赖上一次页面是否仍存在。
   @override
-  Future<bool> get isRunning => FlutterForegroundTask.isRunningService;
+  Future<bool> get isRunning =>
+      FlutterForegroundTask.isRunningService.timeout(syncStopTimeout);
 
   /// 连接已有服务，或在用户点击开始后取得权限并启动服务。
   @override
@@ -107,6 +112,7 @@ class ForegroundSyncService extends SyncService {
     initialize();
     _finished = Completer<String?>();
     _received = false;
+    _receivedFinished = false;
     FlutterForegroundTask.addTaskDataCallback(_onData);
     if (!await isRunning) {
       await _photos.checkPermission();
@@ -152,11 +158,41 @@ class ForegroundSyncService extends SyncService {
       );
     }
     final error = await _finished!.future;
+    _stopTimer?.cancel();
+    _watchdog?.cancel();
     // 收到结束消息后等待原生服务退出，避免紧接着开始时连到旧服务。
-    if (!_detached && await isRunning) {
-      await FlutterForegroundTask.stopService();
+    if (!_detached) {
+      await _closeService();
+      // 后台正常结束时已经保存状态，仅在丢失结束消息时补写。
+      if (!_receivedFinished) {
+        await _settings.updateTaskStatus(2).timeout(syncStopTimeout);
+      }
     }
     if (error != null) throw ApiException(error);
+  }
+
+  /// 只给主动停止设置期限，超时后由连接流程接管服务关闭。
+  void _startStopTimer() {
+    _stopRequested = true;
+    final finished = _finished!;
+    _stopTimer ??= Timer(syncStopTimeout, () {
+      if (!finished.isCompleted) finished.complete(null);
+    });
+  }
+
+  /// 插件最多用 5 秒确认服务关闭，超时后再次核对系统状态。
+  Future<void> _closeService() async {
+    if (!await isRunning) return;
+    final result = await FlutterForegroundTask.stopService().timeout(
+      const Duration(seconds: 6),
+      onTimeout: () => const ServiceRequestFailure(error: 'Stop timed out'),
+    );
+    if (await isRunning) {
+      final reason = result is ServiceRequestFailure
+          ? result.error
+          : 'Service still running';
+      throw ApiException("Couldn't stop background sync: $reason");
+    }
   }
 
   /// 前台服务因通知权限没有启动时，在当前隔离区继续同步。
@@ -185,7 +221,7 @@ class ForegroundSyncService extends SyncService {
       case 'album':
         _onAlbumChanged?.call(data['id'] as String?);
       case 'activity':
-        publishActivity(
+        _publishBackgroundActivity(
           SyncActivity.fromJson(
             Map<String, dynamic>.from(data['value'] as Map),
           ),
@@ -199,7 +235,7 @@ class ForegroundSyncService extends SyncService {
           );
         }
         _onAlbumChanged?.call(data['albumId'] as String?);
-        publishActivity(
+        _publishBackgroundActivity(
           SyncActivity.fromJson(
             Map<String, dynamic>.from(data['activity'] as Map),
           ),
@@ -213,22 +249,33 @@ class ForegroundSyncService extends SyncService {
       case 'account':
         UserService.changes.value++;
       case 'finished':
+        _receivedFinished = true;
         if (_finished?.isCompleted == false) {
           _finished!.complete(data['error'] as String?);
         }
     }
   }
 
+  /// 通知栏也能发起停止，页面重连时继续等待同一轮退出。
+  void _publishBackgroundActivity(SyncActivity activity) {
+    if (activity.stopping) _startStopTimer();
+    publishActivity(
+      _stopRequested ? const SyncActivity(stopping: true) : activity,
+    );
+  }
+
   /// 系统终止服务后恢复页面按钮，初始化期间重发快照或停止命令。
   Future<void> _checkService() async {
     if (_checking || _finished?.isCompleted != false) return;
+    final finished = _finished!;
     _checking = true;
     try {
-      if (!await isRunning) {
-        await SettingsService.instance.updateTaskStatus(2);
-        if (_finished?.isCompleted == false) {
-          _finished!.complete('Background sync stopped. Start again.');
-        }
+      final running = await isRunning;
+      if (finished.isCompleted || _detached) return;
+      if (!running) {
+        finished.complete(
+          _stopRequested ? null : 'Background sync stopped. Start again.',
+        );
       } else {
         if (!_received) FlutterForegroundTask.sendDataToTask('snapshot');
         if (_stopRequested) FlutterForegroundTask.sendDataToTask('stop');
@@ -244,13 +291,14 @@ class ForegroundSyncService extends SyncService {
   @override
   Future<void> stop() async {
     if (_operation == null) return;
-    _stopRequested = true;
+    if (_stopRequested) return _operation!;
     if (_localSync) {
+      _stopRequested = true;
       requestStop();
       await _operation;
       return;
     }
-    publishActivity(const SyncActivity(stopping: true));
+    _publishBackgroundActivity(const SyncActivity(stopping: true));
     FlutterForegroundTask.sendDataToTask('stop');
     await _operation;
   }
@@ -265,6 +313,8 @@ class ForegroundSyncService extends SyncService {
 
   /// 移除页面回调和定时检查，允许页面重新连接。
   void _detach() {
+    _stopTimer?.cancel();
+    _stopTimer = null;
     _watchdog?.cancel();
     _watchdog = null;
     FlutterForegroundTask.removeTaskDataCallback(_onData);

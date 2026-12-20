@@ -15,6 +15,9 @@ import 'package:pixtale_sync/services/user_service.dart';
 
 // Android 前台服务入口，执行同步并维护进度、等待时间和通知停止按钮。
 
+/// 页面和通知栏给后台同步预留的正常退出时间。
+const syncStopTimeout = Duration(seconds: 3);
+
 /// 进入插件创建的后台隔离区并自动注册原生插件。
 @pragma('vm:entry-point')
 void startSyncTask() {
@@ -37,17 +40,20 @@ class SyncTaskHandler extends TaskHandler {
     SyncService? sync,
     TaskService? tasks,
     LogService? logs,
+    SettingsService? settings,
     AppLocalizations? text,
   }) : _sync =
            sync ?? SyncService(photos: MobilePhotoService(background: true)),
        _tasks = tasks ?? TaskService.instance,
        _logService = logs ?? LogService.instance,
+       _settings = settings ?? SettingsService.instance,
        _text = text;
 
   /// 后台复用业务服务，照片权限已由页面请求。
   final SyncService _sync;
   final TaskService _tasks;
   final LogService _logService;
+  final SettingsService _settings;
 
   /// 测试固定文案。正式运行时按设置和系统语言读取。
   final AppLocalizations? _text;
@@ -60,7 +66,6 @@ class SyncTaskHandler extends TaskHandler {
   bool _comparing = true;
 
   /// 后台执行、订阅和通知节流状态。
-  Future<void>? _operation;
   Future<void> Function()? _expiredSession;
   StreamSubscription<SyncActivity>? _activities;
   StreamSubscription<void>? _logs;
@@ -69,6 +74,7 @@ class SyncTaskHandler extends TaskHandler {
   bool _destroyed = false;
   bool _ended = false;
   bool _stopping = false;
+  Timer? _stopTimer;
   String? _error;
 
   /// 监听等待时间和日志变化后开始同步，不阻塞插件启动回调。
@@ -80,7 +86,7 @@ class SyncTaskHandler extends TaskHandler {
     TaskService.changes.addListener(_onTasksChanged);
     _expiredSession = _logoutExpiredSession;
     onUnauthorized = _expiredSession;
-    _operation = _run();
+    unawaited(_run());
   }
 
   /// 后台请求登录失效时删除用户，并通知页面刷新账户。
@@ -108,8 +114,11 @@ class SyncTaskHandler extends TaskHandler {
       _error = '$error';
     } finally {
       _ended = true;
-      _send('finished', {'error': _error});
-      if (!_destroyed) unawaited(FlutterForegroundTask.stopService());
+      _stopTimer?.cancel();
+      if (!_destroyed) {
+        _send('finished', {'error': _error});
+        unawaited(FlutterForegroundTask.stopService());
+      }
     }
   }
 
@@ -190,7 +199,7 @@ class SyncTaskHandler extends TaskHandler {
     if (fixed != null) return fixed;
     var saved = '';
     try {
-      saved = (await SettingsService.instance.get()).locale;
+      saved = (await _settings.get()).locale;
     } catch (_) {}
     return AppLocale.strings(saved: saved);
   }
@@ -236,12 +245,15 @@ class SyncTaskHandler extends TaskHandler {
     if (id == 'stop') unawaited(_stop());
   }
 
-  /// 先取消请求，待同步保存结束状态后关闭服务。
+  /// 即使页面已关闭，通知栏停止也能在超时后请求系统关闭服务。
   Future<void> _stop() async {
     if (_stopping || _ended || _destroyed) return;
     _stopping = true;
     _onActivity(const SyncActivity(stopping: true));
-    await _sync.stop();
+    _stopTimer = Timer(syncStopTimeout, () {
+      unawaited(FlutterForegroundTask.stopService());
+    });
+    await _sync.stop().timeout(syncStopTimeout, onTimeout: () {});
   }
 
   /// 标记消息来源并限制为可跨隔离区传递的数据。
@@ -257,12 +269,22 @@ class SyncTaskHandler extends TaskHandler {
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
     _destroyed = true;
+    _stopTimer?.cancel();
     if (identical(onUnauthorized, _expiredSession)) onUnauthorized = null;
+    // 插件等此回调返回才销毁引擎，主动停止超时后不再等待同一个任务。
+    try {
+      if (!_stopping && !_ended) {
+        await _sync.stop().timeout(syncStopTimeout, onTimeout: () {});
+      }
+      // 仅从通知栏停止时可能没有页面连接，由后台补写停止状态。
+      if (!_ended) await _settings.updateTaskStatus(2).timeout(syncStopTimeout);
+    } catch (error) {
+      _error = '$error';
+    }
     if (isTimeout) {
       _error = 'Background sync reached the system time limit and stopped';
+      _send('finished', {'error': _error});
     }
-    await _sync.stop();
-    await _operation;
     await _activities?.cancel();
     await _logs?.cancel();
     StorageService.changes.removeListener(_onStoragesChanged);

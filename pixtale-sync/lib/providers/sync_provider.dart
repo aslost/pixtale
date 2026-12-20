@@ -87,7 +87,13 @@ class SyncProvider extends ChangeNotifier {
     if (!active || stopping) return;
     stopping = true;
     _notify();
-    await _service.stop();
+    try {
+      await _service.stop();
+    } catch (failure) {
+      error = '$failure';
+      stopping = false;
+      _notify();
+    }
   }
 
   /// 显示权限提示，同步保持开启。

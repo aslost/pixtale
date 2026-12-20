@@ -15,6 +15,7 @@ import 'package:pixtale_sync/services/foreground_sync_service.dart';
 import 'package:pixtale_sync/services/log_service.dart';
 import 'package:pixtale_sync/services/storage_service.dart';
 import 'package:pixtale_sync/services/photo_service.dart';
+import 'package:pixtale_sync/services/settings_service.dart';
 import 'package:pixtale_sync/services/sync_service.dart';
 import 'package:pixtale_sync/services/sync_task_handler.dart';
 import 'package:pixtale_sync/services/task_service.dart';
@@ -29,11 +30,13 @@ void main() {
   const channel = MethodChannel('flutter_foreground_task/methods');
   final calls = <MethodCall>[];
   var running = true;
+  var refuseStop = false;
   var permission = NotificationPermission.granted;
 
   setUp(() {
     calls.clear();
     running = true;
+    refuseStop = false;
     permission = NotificationPermission.granted;
     FlutterForegroundTask.resetStatic();
     FlutterForegroundTask.initCommunicationPort();
@@ -55,7 +58,7 @@ void main() {
             case 'startService':
               running = true;
             case 'stopService':
-              running = false;
+              if (!refuseStop) running = false;
             case 'checkNotificationPermission':
             case 'requestNotificationPermission':
               return permission.index;
@@ -175,6 +178,75 @@ void main() {
     await _flush();
     expect(sync.stops, 1);
     expect(running, false);
+    expect(calls.where((call) => call.method == 'stopService'), hasLength(1));
+  });
+
+  testWidgets('后台未回应时等待三秒再停止服务，重复点击不重置期限', (tester) async {
+    final settings = MemorySettings();
+    final proxy = ForegroundSyncService(settings: settings);
+    addTearDown(proxy.dispose);
+    final operation = proxy.start((_) {});
+    await tester.pump();
+    final stopping = proxy.stop();
+    await tester.pump(const Duration(seconds: 2));
+    final repeated = proxy.stop();
+    expect(running, isTrue);
+    expect(settings.status, 1);
+    await tester.pump(const Duration(seconds: 1));
+    expect(running, isFalse);
+    await Future.wait([operation, stopping, repeated]);
+    expect(settings.status, 2);
+    expect(calls.where((call) => call.method == 'stopService'), hasLength(1));
+  });
+
+  testWidgets('系统拒绝关闭后提示失败，再次开始连接原服务并允许重试停止', (tester) async {
+    refuseStop = true;
+    final settings = MemorySettings();
+    final provider = SyncProvider(
+      service: ForegroundSyncService(settings: settings),
+    );
+    addTearDown(provider.dispose);
+    await tester.pump();
+    expect(provider.active, isTrue);
+    final stopping = provider.stop();
+    await tester.pump(syncStopTimeout);
+    await stopping;
+    expect(provider.stopping, isFalse);
+    expect(provider.error, contains("Couldn't stop background sync"));
+    expect(settings.status, 1);
+
+    refuseStop = false;
+    final reconnected = provider.start();
+    await tester.pump();
+    expect(calls.where((call) => call.method == 'startService'), isEmpty);
+    final retry = provider.stop();
+    await tester.pump(syncStopTimeout);
+    await Future.wait([reconnected, retry]);
+    expect(provider.error, isNull);
+    expect(settings.status, 2);
+  });
+
+  test('通知栏停止后上传卡住也能结束服务并释放后台引擎', () async {
+    final sync = ControlledSync()..hangOnStop = true;
+    final settings = MemorySettings();
+    final handler = SyncTaskHandler(
+      sync: sync,
+      settings: settings,
+      tasks: MemoryTasks(),
+      logs: LogService(),
+      text: AppLocalizationsEn(),
+    );
+    await handler.onStart(DateTime.now(), TaskStarter.developer);
+    await sync.started.future;
+    handler.onNotificationButtonPressed('stop');
+    await Future<void>.delayed(syncStopTimeout);
+    await _flush();
+    expect(running, isFalse);
+    expect(sync.finished.isCompleted, isFalse);
+    await handler.onDestroy(DateTime.now(), false).timeout(syncStopTimeout);
+    expect(settings.status, 2);
+    sync.finished.complete();
+    await _flush();
     expect(calls.where((call) => call.method == 'stopService'), hasLength(1));
   });
 
@@ -356,6 +428,17 @@ void _send(String type, [Map<String, Object?> values = const {}]) {
   });
 }
 
+/// 在内存中核对停止后保存的任务状态。
+class MemorySettings extends SettingsService {
+  int status = 1;
+
+  /// 记录服务退出状态。
+  @override
+  Future<void> updateTaskStatus(int value) async {
+    status = value;
+  }
+}
+
 /// 提供任务名缓存，不访问 SQLite。
 class MemoryTasks extends TaskService {
   /// 返回测试相册。
@@ -386,6 +469,7 @@ class ControlledSync extends SyncService {
   void Function(SyncProgress)? _onProgress;
   void Function(String?)? _onAlbum;
   int stops = 0;
+  bool hangOnStop = false;
 
   /// 等待测试指令，不访问图库或网络。
   @override
@@ -410,6 +494,7 @@ class ControlledSync extends SyncService {
   @override
   Future<void> stop() async {
     stops++;
+    if (hangOnStop) return finished.future;
     if (!finished.isCompleted) finished.complete();
   }
 }
