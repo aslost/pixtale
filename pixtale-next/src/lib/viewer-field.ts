@@ -248,8 +248,11 @@ export function getPhotoTechnicalParams(
   const sensingMethod = exifText(data.SensingMethod)
   if (sensingMethod) {
     const normalized = sensingMethod.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-    const value = translate(`technicalValues.sensingMethod.${normalized}`) ?? sensingMethod
-    items.push({ key: "sensingMethod", value, wrap: true })
+    // EXIF 枚举 1 及其文本形式均表示未定义，详情中省略这一行。
+    if (!["1", "not-defined", "undefined"].includes(normalized)) {
+      const value = translate(`technicalValues.sensingMethod.${normalized}`) ?? sensingMethod
+      items.push({ key: "sensingMethod", value, wrap: true })
+    }
   }
 
   const x = formatFocalPlaneResolution(data.FocalPlaneXResolution)

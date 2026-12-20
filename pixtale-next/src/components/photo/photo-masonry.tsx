@@ -1,6 +1,7 @@
 "use client"
 
 import { memo, useEffect, useRef, useState, useLayoutEffect } from "react"
+import { createPortal } from "react-dom"
 import {
   MasonryScroller,
   type Positioner,
@@ -9,12 +10,14 @@ import {
 
 import { useIsMobile } from "@/hooks/use-mobile"
 import { PhotoCard } from "@/components/photo/photo-card"
+import { PhotoMonthRange } from "@/components/photo/photo-month-range"
 import { PhotoSelectionDrawer } from "@/components/photo/photo-selection-drawer"
 import { type PhotoVo } from "@/server/entity/vo/photo"
 import { SettingListStyleEnum } from "@/server/enums/setting-enum"
 
 interface PhotoMasonryProps {
   photos: PhotoVo[]
+  monthTarget?: HTMLElement | null
   resetKey?: number
   onReachBottom: () => void
   onPhotoOpen?: (index: number) => void
@@ -81,6 +84,7 @@ function syncPhotoPositioner(items: PhotoVo[], columnWidth: number, listStyle: n
 // 渲染照片瀑布流，并在窗口触底时通知父组件加载更多。
 const PhotoMasonry = memo(function PhotoMasonry({
   photos,
+  monthTarget,
   resetKey = 0,
   onReachBottom,
   onPhotoOpen,
@@ -314,6 +318,10 @@ const PhotoMasonry = memo(function PhotoMasonry({
 
   return (
     <>
+      {monthTarget && !isMobile && createPortal(
+        <PhotoMonthRange photos={photos} positioner={positioner} height={windowHeight - wrapPosition.offset} />,
+        monthTarget,
+      )}
       {!readOnly && (
         <PhotoSelectionDrawer
           open={visibleSelectedPhotoIds.length > 0}

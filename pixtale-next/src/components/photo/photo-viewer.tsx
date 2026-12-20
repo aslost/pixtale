@@ -927,7 +927,7 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
         buttonZoom: () => null,
         slide: ({ slide, offset, rect }) => {
           if (slide.type === "video") {
-            // 视频画面只提供原文件下载。
+            // 视频菜单使用播放器的原文件地址在新标签页打开。
             const video = (
               <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
                 <img
@@ -947,7 +947,13 @@ export function PhotoViewer({ open, index, photos, onBack, onBrowserBack }: Phot
             )
 
             return offset === 0 ? (
-              <PhotoContextMenu key={slide.photoId} photoId={slide.photoId} downloadUrl={slide.downloadUrl} video>
+              <PhotoContextMenu
+                key={slide.photoId}
+                photoId={slide.photoId}
+                downloadUrl={slide.downloadUrl}
+                originalSrc={slide.src}
+                video
+              >
                 {video}
               </PhotoContextMenu>
             ) : video

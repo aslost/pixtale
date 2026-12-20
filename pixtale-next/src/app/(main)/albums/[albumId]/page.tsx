@@ -18,8 +18,9 @@ import {
 } from "@/components/ui/sidebar"
 import { usePhotoList } from "@/hooks/use-photo-list"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PhotoMasonry } from "@/components/photo/photo-masonry"
+import { PhotoMonthTarget } from "@/components/photo/photo-month-range"
 import { PHOTO_LIST_PAGE_SIZE } from "@/server/const/global"
 import { PhotoFavoriteEnum } from "@/server/enums/photo-enum"
 import { photoFavorite, photoRecycle } from "@/request/photo"
@@ -52,8 +53,8 @@ export default function Page() {
   const currentAlbumName = useAlbumStore((state) => state.currentAlbumName)
   const increaseRefreshKey = useAlbumStore((state) => state.increaseRefreshKey)
   const albumIdRef = useRef(albumId)
-  // isBrowser 标记当前是否在浏览器环境，SSR 阶段显示骨架屏。
-  const [isBrowser, setIsBrowser] = useState(false)
+  // 顶部栏挂载后启用虚拟列表，把当前相册的可见月份显示在搜索按钮左侧。
+  const [monthTarget, setMonthTarget] = useState<HTMLDivElement | null>(null)
   const {
     photos,
     masonryKey,
@@ -70,10 +71,6 @@ export default function Page() {
   const [albumPhotoIds, setAlbumPhotoIds] = useState<string[]>([])
   const openUpload = usePhotoStore((state) => state.openUpload)
   const uploadedPhotos = usePhotoStore((state) => state.uploadedPhotos)
-
-  useLayoutEffect(() => {
-    setIsBrowser(true)
-  }, [])
 
   useEffect(() => {
     // 刷新相册照片页时禁用浏览器滚动恢复，并回到照片列表顶部。
@@ -231,6 +228,7 @@ export default function Page() {
               </Breadcrumb>
             </div>
             <div className="flex shrink-0 items-center gap-1 px-3">
+              <PhotoMonthTarget ref={setMonthTarget} />
               <PhotoSearch onSearch={searchPhotos} />
               <PhotoDateDrawer albumId={albumId} onRangeChange={changePhotoTime} />
               <Button
@@ -244,9 +242,10 @@ export default function Page() {
             </div>
           </header>
           <div className="px-1">
-            {isBrowser ? (
+            {monthTarget ? (
               <PhotoMasonry
                 photos={photos}
+                monthTarget={monthTarget}
                 resetKey={masonryKey}
                 sidebarOpen={sidebarOpen}
                 listStyle={listStyle}

@@ -16,8 +16,9 @@ import {
 } from "@/components/ui/sidebar"
 import { usePhotoList } from "@/hooks/use-photo-list"
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PhotoMasonry } from "@/components/photo/photo-masonry"
+import { PhotoMonthTarget } from "@/components/photo/photo-month-range"
 import { PHOTO_LIST_PAGE_SIZE } from "@/server/const/global"
 import { PhotoFavoriteEnum } from "@/server/enums/photo-enum"
 import { photoFavorite, photoRecycle } from "@/request/photo"
@@ -41,11 +42,6 @@ const PhotoViewer = dynamic(
   { ssr: false }
 )
 
-// 浏览器环境在挂载后固定，无需监听后续变化。
-function subscribeToHydration() {
-  return () => {}
-}
-
 interface PhotoGalleryProps {
   initialPhotos: PhotoVo[]
   view?: "photos" | "videos" | "favorites"
@@ -58,8 +54,6 @@ export function PhotoGallery({ initialPhotos, view = "photos" }: PhotoGalleryPro
   const isFavorites = view === "favorites"
   const favoriteFilter = isFavorites ? PhotoFavoriteEnum.YES : undefined
   const { sidebarOpen, setSidebarOpen, refreshAlbums, listStyle } = useApp()
-  // isBrowser 标记当前是否在浏览器环境，SSR 阶段显示骨架屏。
-  const isBrowser = useSyncExternalStore(subscribeToHydration, () => true, () => false)
   const {
     photos,
     masonryKey,
@@ -68,6 +62,8 @@ export function PhotoGallery({ initialPhotos, view = "photos" }: PhotoGalleryPro
     prependPhotos,
     removePhotos,
   } = usePhotoList({ videoOnly, favorite: favoriteFilter }, PHOTO_LIST_PAGE_SIZE, initialPhotos)
+  // 顶部栏挂载后启用虚拟列表，滚动时只更新月份组件。
+  const [monthTarget, setMonthTarget] = useState<HTMLDivElement | null>(null)
   const [modelPhotoIndex, setModelPhotoIndex] = useState(0)
   const [showPhotoViewer, setShowPhotoViewer] = useState(false)
   // albumDialogOpen 控制加入相册弹框的打开状态。
@@ -192,6 +188,7 @@ export function PhotoGallery({ initialPhotos, view = "photos" }: PhotoGalleryPro
               </Breadcrumb>
             </div>
             <div className="fixed right-0 top-0 flex h-12 items-center gap-1 px-3">
+              <PhotoMonthTarget ref={setMonthTarget} />
               {!isFavorites && <PhotoSearch videoOnly={videoOnly} onSearch={searchPhotos} />}
               <PhotoDateDrawer favorite={favoriteFilter} videoOnly={videoOnly} onRangeChange={changePhotoTime} />
               {view === "photos" && (
@@ -207,9 +204,10 @@ export function PhotoGallery({ initialPhotos, view = "photos" }: PhotoGalleryPro
             </div>
           </header>
           <div className="px-1">
-            {isBrowser ? (
+            {monthTarget ? (
               <PhotoMasonry
                 photos={photos}
+                monthTarget={monthTarget}
                 resetKey={masonryKey}
                 sidebarOpen={sidebarOpen}
                 listStyle={listStyle}
