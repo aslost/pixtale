@@ -18,8 +18,14 @@ const colorSpaceLabels: Record<number, string> = {
   2: "Adobe RGB",
 }
 
-// 优先显示 Exif ColorSpace，未校准时使用 ICC 描述并统一其中的 sRGB 名称。
-function formatColorSpace(exif: Record<string, unknown> | null | undefined, uncalibrated: string) {
+// 兼容 EXIF 原始枚举和不同上传端写入的未校准描述。
+function isUncalibrated(value: string) {
+  return /^(65535|uncalibrated|未校准)$/i.test(value)
+}
+
+// 优先显示 EXIF 色彩空间，未校准时仅展示有效的 ICC 描述。
+export function getPhotoColorSpace(rawExif: string | null | undefined) {
+  const exif = parsePhotoExifJson(rawExif)
   const colorSpace = exif?.ColorSpace
   if (!colorSpace) {
     return null
@@ -28,20 +34,14 @@ function formatColorSpace(exif: Record<string, unknown> | null | undefined, unca
   const text = typeof colorSpace === "number"
     ? colorSpaceLabels[colorSpace] ?? String(colorSpace)
     : String(colorSpace).replace(/\s*\([^)]*\)$/, "").trim()
-  if (colorSpace === 65535 || text.toLowerCase() === "uncalibrated") {
+  if (isUncalibrated(text)) {
     const description = exif?.ProfileDescription
-    if (typeof description === "string" && description.trim()) {
-      return description.includes("sRGB") ? "sRGB" : description
-    }
-    return uncalibrated
+    const profile = typeof description === "string" ? description.trim() : ""
+    if (!profile || isUncalibrated(profile)) return null
+    return profile.includes("sRGB") ? "sRGB" : profile
   }
 
   return text.toLowerCase() === "srgb" ? "sRGB" : text || null
-}
-
-// 从照片 exif JSON 字符串读取色彩空间。
-export function getPhotoColorSpace(exif: string | null | undefined, uncalibrated = "Uncalibrated") {
-  return formatColorSpace(parsePhotoExifJson(exif), uncalibrated)
 }
 
 // 拍摄模式分组按曝光、测光、白平衡、闪光和场景的顺序展示。
@@ -248,8 +248,8 @@ export function getPhotoTechnicalParams(
   const sensingMethod = exifText(data.SensingMethod)
   if (sensingMethod) {
     const normalized = sensingMethod.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-    // EXIF 枚举 1 及其文本形式均表示未定义，详情中省略这一行。
-    if (!["1", "not-defined", "undefined"].includes(normalized)) {
+    // 省略感光方式为 0 或未定义的记录。
+    if (!["0", "1", "not-defined", "undefined"].includes(normalized)) {
       const value = translate(`technicalValues.sensingMethod.${normalized}`) ?? sensingMethod
       items.push({ key: "sensingMethod", value, wrap: true })
     }

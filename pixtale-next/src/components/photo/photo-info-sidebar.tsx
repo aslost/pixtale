@@ -209,7 +209,7 @@ export function PhotoInfoSidebar({ photo, open, onClose }: PhotoInfoSidebarProps
                 <PhotoInfoRow label={t("fileSize")} value={formatFileSize(photo.size)} />
                 <PhotoInfoRow label={t("resolution")} value={formatResolution(photo.width, photo.height)} />
                 <PhotoInfoRow label={t("megapixels")} value={formatMegapixels(photo.width, photo.height)} />
-                <PhotoInfoRow label={t("colorSpace")} value={getPhotoColorSpace(photo.exif, t("uncalibrated"))} />
+                <PhotoInfoRow label={t("colorSpace")} value={getPhotoColorSpace(photo.exif)} />
                 <PhotoInfoRow label={t("dateTime")} value={formatPhotoTakenDateTime(photo.takenTime, locale)} />
                 <PhotoInfoRow label={t("timeZone")} value={getPhotoTimezone(photo.exif)} />
                 <PhotoInfoRow label={t("location")} value={formatPhotoLocation(photo.latitude, photo.longitude, photo.altitude)} wrap/>
