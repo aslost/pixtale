@@ -31,6 +31,28 @@ class PhotoAlbum {
       name.trim().isNotEmpty && (mediaCount == null || mediaCount! > 0);
 }
 
+/// 本次打开任务时统计的本地原文件数量和字节数。
+class AlbumStats {
+  /// 分别保存图片和视频的统计结果。
+  const AlbumStats({
+    required this.imageCount,
+    required this.imageBytes,
+    required this.videoCount,
+    required this.videoBytes,
+  });
+
+  final int imageCount;
+  final int imageBytes;
+  final int videoCount;
+  final int videoBytes;
+
+  /// 相册文件总数。
+  int get count => imageCount + videoCount;
+
+  /// 相册文件总大小。
+  int get bytes => imageBytes + videoBytes;
+}
+
 /// 相册列表或任务卡片需要的本地媒体摘要。
 class PhotoAlbumInfo {
   /// 创建本地相册摘要。

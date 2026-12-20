@@ -31,6 +31,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tasks => 'Tasks';
 
   @override
+  String get spaceUsed => 'Space used';
+
+  @override
+  String get fileCount => 'Files';
+
+  @override
+  String get mediaTotal => 'Total';
+
+  @override
+  String get images => 'Images';
+
+  @override
   String get templates => 'Rules';
 
   @override

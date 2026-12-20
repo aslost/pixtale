@@ -19,6 +19,7 @@ class TaskCard extends StatelessWidget {
     required this.enabled,
     required this.onBlocked,
     required this.onSelected,
+    required this.onTap,
   });
 
   /// 相册及其封面信息。
@@ -42,6 +43,9 @@ class TaskCard extends StatelessWidget {
   /// 同步期间点击更多按钮时显示提示。
   final VoidCallback? onBlocked;
 
+  /// 打开本地相册统计弹窗。
+  final VoidCallback onTap;
+
   /// 将菜单操作交给页面处理。
   final ValueChanged<TaskAction> onSelected;
 
@@ -57,6 +61,16 @@ class TaskCard extends StatelessWidget {
   /// 构建任务卡片。
   @override
   Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: _content(context),
+    );
+  }
+
+  /// 绘制任务信息，更多菜单单独响应点击。
+  Widget _content(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -79,12 +93,10 @@ class TaskCard extends StatelessWidget {
       padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 20)),
       shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
     );
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        height: cardSize,
+    return SizedBox(
+      height: cardSize,
+      child: InkWell(
+        onTap: onTap,
         child: Row(
           children: [
             SizedBox(

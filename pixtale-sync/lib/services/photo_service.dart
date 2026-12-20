@@ -85,10 +85,10 @@ class PhotoService {
     bool imagesOnly = false,
   }) async {
     final entity = album.entity;
-    if (entity == null) throw const ApiException("Couldn't read the local album");
-    final total = imagesOnly
-        ? await countImages(entity)
-        : await count(album);
+    if (entity == null) {
+      throw const ApiException("Couldn't read the local album");
+    }
+    final total = imagesOnly ? await countImages(entity) : await count(album);
     return PhotoAlbumInfo(
       album: album,
       count: total,
@@ -112,8 +112,51 @@ class PhotoService {
   /// 只读取照片和视频的合计数量，供选择列表排序，不加载封面。
   Future<int> countMedia(PhotoAlbum album) async {
     final entity = album.entity;
-    if (entity == null) throw const ApiException("Couldn't read the local album");
+    if (entity == null) {
+      throw const ApiException("Couldn't read the local album");
+    }
     return entity.assetCountAsync;
+  }
+
+  /// 按页累计本地相册的文件大小和数量，关闭弹窗后停止扫描。
+  Future<AlbumStats> albumStats(
+    String albumId, {
+    String? path,
+    required Future<void> closed,
+  }) async {
+    var stopped = false;
+    closed.then((_) => stopped = true);
+    await checkPermission();
+    final album = await getPhotoAlbum(albumId, path: path);
+    if (album == null) {
+      throw const ApiException("Couldn't read the local album");
+    }
+
+    var imageCount = 0;
+    var imageBytes = 0;
+    var videoCount = 0;
+    var videoBytes = 0;
+    await for (final page in scanAlbum(album, isStopped: () => stopped)) {
+      for (final photo in page) {
+        final video = photo.asset != null
+            ? photo.asset!.type == AssetType.video
+            : photo.mimeType.startsWith('video/') ||
+                  !isAllowedImageName(photo.name);
+        if (video) {
+          videoCount++;
+          videoBytes += photo.size;
+        } else {
+          imageCount++;
+          imageBytes += photo.size;
+        }
+      }
+    }
+    return AlbumStats(
+      imageCount: imageCount,
+      imageBytes: imageBytes,
+      videoCount: videoCount,
+      videoBytes: videoBytes,
+    );
   }
 
   /// 扫描相册中的图片和视频。
@@ -131,7 +174,9 @@ class PhotoService {
   /// 统计相册中的图片和视频。
   Future<int> count(PhotoAlbum album) async {
     final entity = album.entity;
-    if (entity == null) throw const ApiException("Couldn't read the local album");
+    if (entity == null) {
+      throw const ApiException("Couldn't read the local album");
+    }
     return entity.assetCountAsync;
   }
 

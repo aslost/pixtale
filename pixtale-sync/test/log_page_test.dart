@@ -13,15 +13,16 @@ import 'localized_app.dart';
 
 /// 执行不依赖原生平台和数据库的日志界面测试。
 void main() {
-  testWidgets('窄屏日志只读显示全部记录，支持实时刷新和清空', (tester) async {
+  testWidgets('窄屏日志可查看完整消息，支持实时刷新和清空', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final service = MemoryLogs();
     addTearDown(service.events.close);
+    final message = '不支持的图片\n${'详细错误信息' * 100}\n消息末尾';
     service.records.addAll([
-      _log(2, 'bad.jpg', LogStatus.failure, '不支持的图片'),
+      _log(2, 'bad.jpg', LogStatus.failure, message),
       _log(1, '远程检测', LogStatus.success, 'Success'),
     ]);
     await tester.pumpWidget(
@@ -75,15 +76,26 @@ void main() {
     expect(find.byType(SegmentedButton<bool>), findsNothing);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('bad.jpg'), warnIfMissed: false);
+    await tester.tap(find.text('bad.jpg'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    expect(find.widgetWithText(AlertDialog, '旅行照片'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, 'bad.jpg'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, '失败'), findsOneWidget);
+    final details = find.descendant(of: dialog, matching: find.text(message));
+    expect(tester.widget<Text>(details).maxLines, isNull);
+    final initialTop = tester.getTopLeft(details).dy;
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -250),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(details).dy, lessThan(initialTop));
+    await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
-    expect(
-      find.ancestor(of: find.text('bad.jpg'), matching: find.byType(InkWell)),
-      findsNothing,
-    );
     expect(find.text('Success'), findsOneWidget);
-    expect(find.text('不支持的图片'), findsOneWidget);
+    expect(find.text(message), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.sort));
     await tester.pumpAndSettle();

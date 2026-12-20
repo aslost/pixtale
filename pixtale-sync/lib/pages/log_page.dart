@@ -242,95 +242,156 @@ enum _LogFilter {
 
 /// 展示相册与时间、事件、状态标签与结果。
 class _LogCard extends StatelessWidget {
-  /// 创建只读日志卡片。
+  /// 创建可点击查看详情的日志卡片。
   const _LogCard({super.key, required this.log, required this.time});
 
   final Log log;
   final String time;
 
-  /// 使用主题色和错误色区分成功、失败，并在右侧显示结果。
-  @override
-  Widget build(BuildContext context) {
+  /// 卡片与详情共用成功和失败标签。
+  Widget _statusTag(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final succeeded = log.status == LogStatus.success;
+    final status = succeeded ? l10n.logStatusSuccess : l10n.logStatusFailure;
     final statusColor = succeeded
         ? theme.colorScheme.primary
         : theme.colorScheme.error;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: statusColor,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          status,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: succeeded
+                ? theme.colorScheme.onPrimary
+                : theme.colorScheme.onError,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 两处都显示列表已格式化的本地月日和时分秒。
+  Widget _timestamp(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      time,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  /// 展示与卡片一致的本地时间、事件与原始消息，长文本可滚动和复制。
+  Future<void> _showDetails(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(log.albumName),
+        content: SizedBox(
+          width: 400,
+          child: SelectionArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [_statusTag(context), _timestamp(context)],
+                ),
+                const SizedBox(height: 16),
+                Text(log.event, style: theme.textTheme.titleSmall),
+                if (log.message.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(log.message, style: theme.textTheme.bodyMedium),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.done),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 点击卡片任意位置查看当前记录的完整内容。
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    log.albumName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w400,
-                    ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _showDetails(context),
+        child: _summary(context),
+      ),
+    );
+  }
+
+  /// 列表只展示摘要，保持每条日志的高度紧凑。
+  Widget _summary(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  log.albumName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  time,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              ),
+              const SizedBox(width: 12),
+              _timestamp(context),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            log.event,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _statusTag(context),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  log.message,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              log.event,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    child: Text(
-                      log.status == LogStatus.success
-                          ? AppLocalizations.of(context).logStatusSuccess
-                          : AppLocalizations.of(context).logStatusFailure,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: succeeded
-                            ? theme.colorScheme.onPrimary
-                            : theme.colorScheme.onError,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    log.message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

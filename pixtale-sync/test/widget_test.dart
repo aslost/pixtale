@@ -41,6 +41,55 @@ void main() {
     addTearDown(database.close);
   });
 
+  testWidgets('点击任务才统计本地文件，重新打开时刷新图片和视频汇总', (tester) async {
+    final tasks = DialogTaskService(database);
+    await tasks.add(['旅行']);
+    final photos = _TaskPhotos();
+    await tester.pumpWidget(
+      localizedApp(
+        home: TaskPage(
+          taskService: tasks,
+          photoService: photos,
+          syncService: WaitingSyncService(tasks),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(photos.scans, 0);
+    final ready = Completer<void>();
+    photos.statsReady = ready.future;
+    await tester.tap(find.byType(TaskCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final loadingSize = tester.getSize(find.byType(AlertDialog));
+    ready.complete();
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(AlertDialog)), loadingSize);
+    expect(
+      tester.getCenter(find.text('文件数量')).dx,
+      lessThan(tester.getCenter(find.text('占用空间')).dx),
+    );
+    expect(
+      tester.getCenter(find.text('3')).dx,
+      lessThan(tester.getCenter(find.text('2 MB')).dx),
+    );
+    expect(photos.scans, 1);
+    expect(find.widgetWithText(AlertDialog, '旅行'), findsOneWidget);
+    expect(find.text('1.5 MB'), findsOneWidget);
+    expect(find.text('512 KB'), findsOneWidget);
+    expect(find.text('2 MB'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    photos.pages.clear();
+    await tester.tap(find.byType(TaskCard));
+    await tester.pumpAndSettle();
+    expect(photos.scans, 2);
+    expect(find.text('0 B'), findsNWidgets(3));
+    expect(find.text('0'), findsNWidgets(3));
+  });
+
   for (final fails in [false, true]) {
     testWidgets('任务封面加载时留白，${fails ? '读取失败' : '没有封面'}后显示占位图标', (tester) async {
       final tasks = DialogTaskService(database);
@@ -812,6 +861,31 @@ class _TaskPhotos extends PhotoService {
   _TaskPhotos([this.pending]);
   final Completer<PhotoAlbumInfo>? pending;
   final requested = <String>{};
+
+  /// 统计弹窗分页读取的本地文件，不依赖卡片的缓存数量。
+  final pages = <List<SyncPhoto>>[
+    const [SyncPhoto(name: 'a.jpg', size: 1048576)],
+    const [
+      SyncPhoto(name: 'b.png', size: 524288),
+      SyncPhoto(name: 'c.mp4', size: 524288),
+    ],
+  ];
+  int scans = 0;
+  Future<void>? statsReady;
+
+  /// 记录弹窗发起的扫描次数。
+  @override
+  Stream<List<SyncPhoto>> scanAlbum(
+    PhotoAlbum album, {
+    required bool Function() isStopped,
+  }) async* {
+    scans++;
+    await statsReady;
+    for (final page in pages) {
+      if (isStopped()) return;
+      yield page;
+    }
+  }
 
   /// 模拟已授权。
   @override

@@ -10,6 +10,7 @@ import 'package:pixtale_sync/components/album/album_mobile_picker.dart';
 import 'package:pixtale_sync/components/album/album_preview_queue.dart';
 import 'package:pixtale_sync/components/common/app_notice.dart';
 import 'package:pixtale_sync/components/task/task_card.dart';
+import 'package:pixtale_sync/components/task/task_stats_dialog.dart';
 import 'package:pixtale_sync/models/photo.dart';
 import 'package:pixtale_sync/models/task.dart';
 import 'package:pixtale_sync/models/task_preview.dart';
@@ -577,6 +578,11 @@ class _TaskPageState extends State<TaskPage> {
                   onBlocked: _sync.active || _sync.restoring
                       ? _showSyncNotice
                       : null,
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) =>
+                        TaskStatsDialog(task: preview, photos: _photos),
+                  ),
                   onSelected: (action) =>
                       _onTaskAction(preview.albumId, action),
                 );

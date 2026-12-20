@@ -3,6 +3,32 @@ import 'package:flutter/services.dart';
 /// 按页向 MediaStore 读取文件体积，并一次查出带最新修改时间的相册。
 class MediaStoreQuery {
   static const _channel = MethodChannel('pixtale_sync/media_store');
+  static int _nextStatsId = 0;
+
+  /// 每个弹窗独立取消自己的查询，避免快速重开时中断新请求。
+  static Future<Map<String, int>> queryAlbumStats(
+    String albumId, {
+    required Future<void> closed,
+  }) async {
+    final requestId = ++_nextStatsId;
+    var pending = true;
+    closed.then((_) async {
+      if (pending) {
+        await _channel.invokeMethod<void>('cancelAlbumStats', {
+          'requestId': requestId,
+        });
+      }
+    });
+    try {
+      final stats = await _channel.invokeMapMethod<String, int>(
+        'queryAlbumStats',
+        {'albumId': albumId, 'requestId': requestId},
+      );
+      return stats!;
+    } finally {
+      pending = false;
+    }
+  }
 
   /// 一次查询一批资产 ID 对应的字节数。
   static Future<Map<String, int>> querySizes(List<String> ids) async {

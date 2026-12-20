@@ -112,7 +112,7 @@ class DirectoryPhotoService extends PhotoService {
     PhotoAlbum album, {
     required bool Function() isStopped,
   }) async* {
-    final files = await _files(album);
+    final files = await _files(album, isStopped: isStopped);
     for (
       var start = 0;
       start < files.length;
@@ -138,7 +138,10 @@ class DirectoryPhotoService extends PhotoService {
   }
 
   /// 收集当前目录下的图片和视频，并按修改时间倒序排列。
-  Future<List<File>> _files(PhotoAlbum album) async {
+  Future<List<File>> _files(
+    PhotoAlbum album, {
+    bool Function()? isStopped,
+  }) async {
     final directory = album.directory;
     if (directory == null) {
       throw const ApiException("Couldn't read the local folder");
@@ -148,13 +151,16 @@ class DirectoryPhotoService extends PhotoService {
       recursive: false,
       followLinks: false,
     )) {
+      if (isStopped?.call() == true) return [];
       if (entity is! File || !isAllowedMediaName(entity.path)) continue;
       if (!isAllowedMediaHeader(await readMediaHeader(entity))) continue;
       files.add(entity);
     }
-    final stats = <String, FileStat>{
-      for (final file in files) file.path: await file.stat(),
-    };
+    final stats = <String, FileStat>{};
+    for (final file in files) {
+      if (isStopped?.call() == true) return [];
+      stats[file.path] = await file.stat();
+    }
     files.sort(
       (first, second) =>
           stats[second.path]!.modified.compareTo(stats[first.path]!.modified),

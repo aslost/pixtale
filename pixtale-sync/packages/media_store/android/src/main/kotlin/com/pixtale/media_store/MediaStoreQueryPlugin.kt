@@ -2,6 +2,7 @@ package com.pixtale.media_store
 
 import android.content.Context
 import android.database.Cursor
+import android.os.CancellationSignal
 import android.provider.MediaStore
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -14,6 +15,7 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
     private lateinit var channel: MethodChannel
     private var context: Context? = null
     private val uploads = EdgeJobs()
+    private val statsQueries = java.util.concurrent.ConcurrentHashMap<Int, CancellationSignal>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
@@ -25,6 +27,25 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
         when (call.method) {
             "sha1", "derive", "cancelMedia" -> uploads.handle(call, result)
             "querySizes" -> querySizes(call, result)
+            "queryAlbumStats" -> {
+                val albumId = call.argument<String>("albumId")!!
+                val requestId = call.argument<Int>("requestId")!!
+                val signal = CancellationSignal()
+                statsQueries[requestId] = signal
+                Thread {
+                    try {
+                        result.success(queryAlbumStats(albumId, signal))
+                    } catch (error: Exception) {
+                        result.error("query_failed", error.message, null)
+                    } finally {
+                        statsQueries.remove(requestId)
+                    }
+                }.start()
+            }
+            "cancelAlbumStats" -> {
+                statsQueries[call.argument<Int>("requestId")!!]?.cancel()
+                result.success(null)
+            }
             "queryAlbums" ->
                 Thread {
                     try {
@@ -66,17 +87,13 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
         result.success(sizes)
     }
 
-    /// 只为有图片或视频的具名相册建记录，同一次查询统计数量和最新修改时间。
-    private fun queryAlbums(): List<Map<String, Any>> {
-        val resolver = context?.contentResolver
-            ?: throw IllegalStateException("MediaStore query is missing app context")
-        val albums = LinkedHashMap<String, AlbumRow>()
-        // 与 PhotoService.albumFilter 的 photo_manager 默认条件一致，按有效媒体行建相册。
+    /// 列表和统计共用有效媒体条件，与 photo_manager 的相册过滤规则一致。
+    private fun mediaSelection(): String {
         val type = MediaStore.Files.FileColumns.MEDIA_TYPE
         val width = MediaStore.MediaColumns.WIDTH
         val height = MediaStore.MediaColumns.HEIGHT
         val duration = MediaStore.Video.VideoColumns.DURATION
-        val selection = """
+        return """
             ${MediaStore.MediaColumns.BUCKET_ID} IS NOT NULL
             AND ${MediaStore.MediaColumns.BUCKET_DISPLAY_NAME} != ''
             AND ${MediaStore.MediaColumns.DATE_ADDED} BETWEEN 0 AND ?
@@ -86,6 +103,62 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
                     AND $duration BETWEEN 0 AND 86400000)
             )
         """.trimIndent()
+    }
+
+    /// 查询时按当前时间排除尚未加入媒体库的记录。
+    private fun mediaArgs() = arrayOf(
+        (System.currentTimeMillis() / 1000).toString(),
+        MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
+        MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
+    )
+
+    /// 在后台只读取目标相册的媒体类型和字节数，直接累计四项统计值。
+    private fun queryAlbumStats(albumId: String, signal: CancellationSignal): Map<String, Long> {
+        val resolver = context?.contentResolver
+            ?: throw IllegalStateException("MediaStore query is missing app context")
+        val type = MediaStore.Files.FileColumns.MEDIA_TYPE
+        val size = MediaStore.MediaColumns.SIZE
+        var imageCount = 0L
+        var imageBytes = 0L
+        var videoCount = 0L
+        var videoBytes = 0L
+        val rows = resolver.query(
+            MediaStore.Files.getContentUri("external"),
+            arrayOf(type, size),
+            "${mediaSelection()} AND ${MediaStore.MediaColumns.BUCKET_ID} = ?",
+            mediaArgs() + albumId,
+            null,
+            signal,
+        ) ?: throw IllegalStateException("Cannot read album statistics")
+        rows.use { cursor ->
+            val typeIndex = cursor.getColumnIndexOrThrow(type)
+            val sizeIndex = cursor.getColumnIndexOrThrow(size)
+            while (cursor.moveToNext()) {
+                signal.throwIfCanceled()
+                val bytes = if (cursor.isNull(sizeIndex)) 0L else cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                when (cursor.getInt(typeIndex)) {
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> {
+                        imageCount++
+                        imageBytes += bytes
+                    }
+                    MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> {
+                        videoCount++
+                        videoBytes += bytes
+                    }
+                }
+            }
+        }
+        return mapOf(
+            "imageCount" to imageCount, "imageBytes" to imageBytes,
+            "videoCount" to videoCount, "videoBytes" to videoBytes,
+        )
+    }
+
+    /// 只为有图片或视频的具名相册建记录，同一次查询统计数量和最新修改时间。
+    private fun queryAlbums(): List<Map<String, Any>> {
+        val resolver = context?.contentResolver
+            ?: throw IllegalStateException("MediaStore query is missing app context")
+        val albums = LinkedHashMap<String, AlbumRow>()
         resolver.query(
             MediaStore.Files.getContentUri("external"),
             arrayOf(
@@ -93,12 +166,8 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
                 MediaStore.MediaColumns.BUCKET_DISPLAY_NAME,
                 MediaStore.MediaColumns.DATE_MODIFIED,
             ),
-            selection,
-            arrayOf(
-                (System.currentTimeMillis() / 1000).toString(),
-                MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(),
-                MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString(),
-            ),
+            mediaSelection(),
+            mediaArgs(),
             null,
         )?.use { cursor ->
             val idIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.BUCKET_ID)
@@ -134,6 +203,7 @@ class MediaStoreQueryPlugin : FlutterPlugin, MethodCallHandler {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        statsQueries.values.forEach { it.cancel() }
         uploads.close()
         channel.setMethodCallHandler(null)
         context = null

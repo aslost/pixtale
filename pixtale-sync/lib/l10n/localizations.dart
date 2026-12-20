@@ -140,6 +140,30 @@ abstract class AppLocalizations {
   /// **'任务'**
   String get tasks;
 
+  /// No description provided for @spaceUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'占用空间'**
+  String get spaceUsed;
+
+  /// No description provided for @fileCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件数量'**
+  String get fileCount;
+
+  /// No description provided for @mediaTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'合计'**
+  String get mediaTotal;
+
+  /// No description provided for @images.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片'**
+  String get images;
+
   /// No description provided for @templates.
   ///
   /// In zh, this message translates to:

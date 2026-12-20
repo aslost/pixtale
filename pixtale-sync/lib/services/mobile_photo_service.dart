@@ -26,6 +26,29 @@ class MobilePhotoService extends PhotoService {
     }
   }
 
+  /// Android 直接读取系统相册汇总，避免为每个文件创建媒体对象。
+  @override
+  Future<AlbumStats> albumStats(
+    String albumId, {
+    String? path,
+    required Future<void> closed,
+  }) async {
+    if (!Platform.isAndroid) {
+      return super.albumStats(albumId, path: path, closed: closed);
+    }
+    await checkPermission();
+    final stats = await MediaStoreQuery.queryAlbumStats(
+      albumId,
+      closed: closed,
+    );
+    return AlbumStats(
+      imageCount: stats['imageCount']!,
+      imageBytes: stats['imageBytes']!,
+      videoCount: stats['videoCount']!,
+      videoBytes: stats['videoBytes']!,
+    );
+  }
+
   /// 读取系统相册。Android 一次 MediaStore 查询并按更新时间倒序。
   @override
   Future<List<PhotoAlbum>> listAlbums() async {

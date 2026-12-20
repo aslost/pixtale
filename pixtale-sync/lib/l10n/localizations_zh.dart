@@ -31,6 +31,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tasks => '任务';
 
   @override
+  String get spaceUsed => '占用空间';
+
+  @override
+  String get fileCount => '文件数量';
+
+  @override
+  String get mediaTotal => '合计';
+
+  @override
+  String get images => '图片';
+
+  @override
   String get templates => '规则';
 
   @override
