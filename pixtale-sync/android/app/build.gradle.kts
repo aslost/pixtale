@@ -57,6 +57,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 使用独立的应用 ID，让调试版和发布版可以同时安装。
+            applicationIdSuffix = ".debug"
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
         }
