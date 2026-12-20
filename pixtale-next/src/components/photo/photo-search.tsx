@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, type FormEvent } from "react"
-import { DatabaseIcon, Image, SearchIcon } from "lucide-react"
+import { DatabaseIcon, Image, SearchIcon, Video } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { Button } from "@/components/ui/button"
@@ -14,12 +14,15 @@ import {
 import { Toggle } from "@/components/ui/toggle"
 
 type PhotoSearchProps = {
+  videoOnly?: boolean
   onSearch?: (value: string, type: "photo" | "storage") => void
 }
 
 // 渲染照片搜索按钮和搜索弹窗。
-export function PhotoSearch({ onSearch }: PhotoSearchProps) {
+export function PhotoSearch({ videoOnly, onSearch }: PhotoSearchProps) {
   const t = useTranslations("photos")
+  const mediaLabel = t(videoOnly ? "videoTitle" : "searchPhoto")
+  const mediaPlaceholder = t(videoOnly ? "searchVideoPlaceholder" : "searchPhotoPlaceholder")
   // open 控制搜索弹窗的打开状态。
   const [open, setOpen] = useState(false)
   // value 保存当前输入的照片搜索内容。
@@ -97,7 +100,7 @@ export function PhotoSearch({ onSearch }: PhotoSearchProps) {
               <InputGroupInput
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
-                placeholder={t(searchType === "photo" ? "searchPhotoPlaceholder" : "searchStoragePlaceholder")}
+                placeholder={searchType === "photo" ? mediaPlaceholder : t("searchStoragePlaceholder")}
               />
             </InputGroup>
             <div className="mt-3 flex gap-2" aria-label={t("searchType")}>
@@ -110,10 +113,10 @@ export function PhotoSearch({ onSearch }: PhotoSearchProps) {
                     setSearchType("photo")
                   }
                 }}
-                aria-label={t("searchPhoto")}
+                aria-label={mediaLabel}
               >
-                <Image />
-                {t("searchPhoto")}
+                {videoOnly ? <Video /> : <Image />}
+                {mediaLabel}
               </Toggle>
               <Toggle
                 type="button"

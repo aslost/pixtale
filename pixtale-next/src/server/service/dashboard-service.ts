@@ -31,9 +31,8 @@ const dashboardService = {
 
   // 汇总照片、视频、存储和数据库统计数据。
   async getDashboardSummary(): Promise<DashboardSummaryVo> {
-    const [photoCount, videoCount, photoTypeUsage, storageUsed, storageUsage, databaseUsed] = await Promise.all([
-      photoService.getAllCount(),
-      photoService.getVideoCount(),
+    const [{ photoCount, videoCount }, photoTypeUsage, storageUsed, storageUsage, databaseUsed] = await Promise.all([
+      photoService.getMediaCounts(),
       photoService.getTopTypeUsage(),
       fileService.getAllSize(),
       storageService.getTopStorageUsage(),

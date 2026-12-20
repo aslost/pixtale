@@ -1,6 +1,7 @@
 // 这个模块定义照片业务入参对象。
 
 interface PhotoTakenDateListBo {
+  videoOnly?: boolean;
   favorite?: number | null;
   albumId?: string | null;
   // tzOffset 为相对 UTC 的偏移分钟数，东八区为 480。
@@ -9,6 +10,7 @@ interface PhotoTakenDateListBo {
 }
 
 interface PhotoListBo {
+  videoOnly?: boolean;
   size: number;
   cursorPhotoId?: string | null;
   cursorTime?: string | null;

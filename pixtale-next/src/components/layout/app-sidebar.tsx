@@ -18,7 +18,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import { Image, Heart, Trash2, FolderOpen, Database, User, Settings, ChartPie } from "lucide-react"
+import { Image, Video, Heart, Trash2, FolderOpen, Database, User, Settings, ChartPie } from "lucide-react"
 
 // 根据头像 key 生成头像图片访问地址。
 function getAvatarUrl(avatar: string | undefined, fallbackAvatar: string) {
@@ -45,6 +45,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       { title: t("navigation.photos"), url: "/photos", icon: <Image />, isActive: false },
       { title: t("navigation.favorites"), url: "/favorites", icon: <Heart />, isActive: false },
       { title: t("navigation.albums"), url: "/albums", icon: <FolderOpen />, isActive: true },
+      { title: t("navigation.videos"), url: "/videos", icon: <Video />, isActive: false },
       { title: t("navigation.trash"), url: "/trash", icon: <Trash2 />, isActive: false },
     ],
     sysMain: [

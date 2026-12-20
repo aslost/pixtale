@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, like, lt, lte, not, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, like, lt, lte, notExists, or, sql } from 'drizzle-orm';
 import { createId } from '@/server/lib/id';
 import { type Photo, photoTab } from '@/server/entity/photo';
 import { albumPhotoTab } from '@/server/entity/album-photo';
@@ -50,24 +50,17 @@ const writeOrm = orm as unknown as typeof import('@/server/infra/d1').orm;
 
 const photoService = {
 
-  // 统计照片数量，视频不计入，不按状态过滤。
-  async getAllCount(): Promise<number> {
+  // 一次统计所有用户和状态的媒体数量，按 MIME 类型区分视频和照片。
+  async getMediaCounts(): Promise<{ photoCount: number; videoCount: number }> {
     const [result] = await orm
-      .select({ total: count(photoTab.photoId) })
-      .from(photoTab)
-      .where(not(like(photoTab.type, 'video/%')));
+      .select({
+        total: count(),
+        videoCount: count(sql`case when ${like(photoTab.type, 'video/%')} then 1 end`),
+      })
+      .from(photoTab);
 
-    return Number(result.total);
-  },
-
-  // 统计视频数量，不按状态过滤。
-  async getVideoCount(): Promise<number> {
-    const [result] = await orm
-      .select({ total: count(photoTab.photoId) })
-      .from(photoTab)
-      .where(like(photoTab.type, 'video/%'));
-
-    return Number(result.total);
+    const videoCount = Number(result.videoCount);
+    return { photoCount: Number(result.total) - videoCount, videoCount };
   },
 
   // 按类型描述统计全部照片数量，返回前六项供分析页合并其他类型。
@@ -131,6 +124,10 @@ const photoService = {
 
     if (params.favorite) {
       whereList.push(eq(photoTab.favorite, params.favorite));
+    }
+
+    if (params.videoOnly) {
+      whereList.push(like(photoTab.type, 'video/%'));
     }
 
     if (params.startTakenTime) {
@@ -275,6 +272,10 @@ const photoService = {
 
     if (params.favorite) {
       whereList.push(eq(photoTab.favorite, params.favorite));
+    }
+
+    if (params.videoOnly) {
+      whereList.push(like(photoTab.type, 'video/%'));
     }
 
     const tzModifier = params.tzOffset >= 0 ? `+${params.tzOffset} minutes` : `${params.tzOffset} minutes`;
