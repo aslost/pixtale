@@ -83,7 +83,8 @@ install(FILES "${de265_src}/COPYING" DESTINATION "${vips_dir}" RENAME LICENSE-li
 # 通过独立进程调用系统解码器，取消同步时可直接停止正在解码的任务。
 add_executable(video_frame video_frame.cpp)
 target_compile_options(video_frame PRIVATE /utf-8 /EHsc /W4)
-target_link_libraries(video_frame PRIVATE mfplat mfreadwrite mfuuid ole32)
+target_compile_features(video_frame PRIVATE cxx_std_20)
+target_link_libraries(video_frame PRIVATE mfplat mfreadwrite mfuuid ole32 shell32 propsys windowsapp)
 add_dependencies(${BINARY_NAME} video_frame)
 install(TARGETS video_frame RUNTIME DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/media" COMPONENT Runtime)
 

@@ -1,16 +1,89 @@
-// Windows Edge 视频预览：读取第一个可显示样本和时长，向 libvips 提供未压缩 RGB。
+// Windows Edge 视频预览：向 libvips 提供首帧，向 Dart 返回视频元数据。
 #include <windows.h>
 #include <mfapi.h>
 #include <mferror.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <wrl/client.h>
+#include <shobjidl.h>
+#include <propkey.h>
+#include <winrt/Windows.Data.Json.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
+using winrt::Windows::Data::Json::JsonObject;
+using winrt::Windows::Data::Json::JsonValue;
+
+// 属性缺失时返回空值，由调用方按字段跳过。
+class Property : public PROPVARIANT {
+ public:
+  // Windows 属性处理程序根据容器提供可用标签。
+  Property(IPropertyStore* store, REFPROPERTYKEY key) : PROPVARIANT{} {
+    store->GetValue(key, this);
+  }
+  ~Property() { PropVariantClear(this); }
+  Property(const Property&) = delete;
+  Property& operator=(const Property&) = delete;
+};
+
+// 将 Windows 的 Unicode 文本直接交给 JSON 编码器。
+static void ReadText(IPropertyStore* store, REFPROPERTYKEY key, const wchar_t* name, const JsonObject& data) {
+  Property value(store, key);
+  if (value.vt == VT_LPWSTR && value.pwszVal && *value.pwszVal) {
+    data.SetNamedValue(name, JsonValue::CreateStringValue(value.pwszVal));
+  }
+}
+
+// FILETIME 已使用 UTC，直接输出带毫秒的 ISO 日期。
+static void ReadDate(IPropertyStore* store, REFPROPERTYKEY key, const wchar_t* name, const JsonObject& data) {
+  Property value(store, key);
+  SYSTEMTIME time{};
+  if (value.vt != VT_FILETIME || !FileTimeToSystemTime(&value.filetime, &time) || time.wYear <= 1904) return;
+  wchar_t iso[32];
+  swprintf_s(iso, L"%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", time.wYear, time.wMonth,
+             time.wDay, time.wHour, time.wMinute, time.wSecond, time.wMilliseconds);
+  data.SetNamedValue(name, JsonValue::CreateStringValue(iso));
+}
+
+// 将度分秒和方位转换成带符号的十进制度，缺少方位时跳过。
+static double ReadCoordinate(IPropertyStore* store, bool latitude) {
+  Property decimal(store, latitude ? PKEY_GPS_LatitudeDecimal : PKEY_GPS_LongitudeDecimal);
+  if (decimal.vt == VT_R8 && std::isfinite(decimal.dblVal)) return decimal.dblVal;
+  Property value(store, latitude ? PKEY_GPS_Latitude : PKEY_GPS_Longitude);
+  Property ref(store, latitude ? PKEY_GPS_LatitudeRef : PKEY_GPS_LongitudeRef);
+  if (value.vt != (VT_VECTOR | VT_R8) || value.cadbl.cElems != 3 ||
+      ref.vt != VT_LPWSTR || !ref.pwszVal) return NAN;
+  const double* dms = value.cadbl.pElems;
+  if (dms[0] < 0 || dms[1] < 0 || dms[1] >= 60 || dms[2] < 0 || dms[2] >= 60) return NAN;
+  const double degrees = dms[0] + dms[1] / 60 + dms[2] / 3600;
+  if (*ref.pwszVal == (latitude ? L'S' : L'W')) return -degrees;
+  if (*ref.pwszVal == (latitude ? L'N' : L'E')) return degrees;
+  return NAN;
+}
+
+// 读取原视频的系统属性，保留独立的拍摄日期和编码日期供后端选择。
+static void ReadProperties(IPropertyStore* store, const JsonObject& data) {
+  ReadDate(store, PKEY_Photo_DateTaken, L"DateTimeOriginal", data);
+  ReadDate(store, PKEY_Media_DateEncoded, L"CreateDate", data);
+  ReadText(store, PKEY_Photo_CameraManufacturer, L"Make", data);
+  ReadText(store, PKEY_Photo_CameraModel, L"Model", data);
+  ReadText(store, PKEY_SoftwareUsed, L"Software", data);
+  const double latitude = ReadCoordinate(store, true);
+  const double longitude = ReadCoordinate(store, false);
+  if (!(std::abs(latitude) <= 90 && std::abs(longitude) <= 180)) return;
+  data.SetNamedValue(L"GPSLatitude", JsonValue::CreateNumberValue(latitude));
+  data.SetNamedValue(L"GPSLongitude", JsonValue::CreateNumberValue(longitude));
+  Property altitude(store, PKEY_GPS_Altitude);
+  Property ref(store, PKEY_GPS_AltitudeRef);
+  if (altitude.vt == VT_R8 && std::isfinite(altitude.dblVal) && ref.vt == VT_UI1 && ref.bVal <= 1) {
+    const double meters = ref.bVal == 1 ? -altitude.dblVal : altitude.dblVal;
+    data.SetNamedValue(L"GPSAltitude", JsonValue::CreateNumberValue(meters));
+  }
+}
 
 // 将 Media Foundation 错误交给入口处理，便于 Dart 记录出错阶段。
 static void Check(HRESULT result, const char* operation) {
@@ -75,7 +148,7 @@ static void WriteFrame(IMFSample* sample, IMFMediaType* type, UINT32 rotation) {
 }
 
 // 仅选择首个视频轨，跳过流间隙和未携带图像的通知。
-static void Extract(const wchar_t* path) {
+static void Extract(const wchar_t* path, const JsonObject& data) {
   ComPtr<IMFAttributes> attributes;
   Check(MFCreateAttributes(&attributes, 1), "Create attributes");
   Check(attributes->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE), "Enable RGB conversion");
@@ -106,7 +179,8 @@ static void Extract(const wchar_t* path) {
   PROPVARIANT duration{};
   if (SUCCEEDED(reader->GetPresentationAttribute(static_cast<DWORD>(MF_SOURCE_READER_MEDIASOURCE), MF_PD_DURATION, &duration)) &&
       duration.vt == VT_UI8) {
-    std::printf("%llu\n", duration.uhVal.QuadPart);
+    data.SetNamedValue(L"Duration", JsonValue::CreateNumberValue(
+        std::round(static_cast<double>(duration.uhVal.QuadPart) / 10000000.0)));
   }
   PropVariantClear(&duration);
 }
@@ -114,11 +188,20 @@ static void Extract(const wchar_t* path) {
 // 由 Dart 在每个任务的临时目录中启动，结束时释放解码器和 COM。
 int wmain(int argc, wchar_t** argv) {
   if (argc != 2) return 2;
-  if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 1;
+  if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return 1;
   int status = 0;
   if (SUCCEEDED(MFStartup(MF_VERSION))) {
     try {
-      Extract(argv[1]);
+      JsonObject data;
+      Extract(argv[1], data);
+      ComPtr<IPropertyStore> store;
+      if (SUCCEEDED(SHGetPropertyStoreFromParsingName(argv[1], nullptr, GPS_DEFAULT, IID_PPV_ARGS(&store)))) {
+        ReadProperties(store.Get(), data);
+      }
+      std::puts(winrt::to_string(data.Stringify()).c_str());
+    } catch (const winrt::hresult_error& error) {
+      std::fprintf(stderr, "Video metadata: %s\n", winrt::to_string(error.message()).c_str());
+      status = 1;
     } catch (HRESULT) {
       status = 1;
     }
@@ -127,6 +210,6 @@ int wmain(int argc, wchar_t** argv) {
     std::fprintf(stderr, "Media Foundation unavailable\n");
     status = 1;
   }
-  CoUninitialize();
+  RoUninitialize();
   return status;
 }

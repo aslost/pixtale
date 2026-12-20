@@ -11,11 +11,10 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.pow
 
-/// 读取原件一次，旧版 Android 还需要 EXIF 方向来旋转像素。
-internal fun readImageMetadata(file: File): Metadata = try {
+/// 读取图片或视频容器中的元数据，损坏时仍允许系统解码原件。
+internal fun readMediaMetadata(file: File): Metadata = try {
     ImageMetadataReader.readMetadata(file)
 } catch (_: Exception) {
-    // 元数据缺失或损坏时仍允许系统解码图片。
     Metadata()
 }
 

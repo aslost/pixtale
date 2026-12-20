@@ -94,14 +94,13 @@ class WindowsMedia {
     Future<String> run(String tool, List<String> args) =>
         _run(tool, args, dir, checkStopped);
     final original = file.absolute.path;
-    // 视频首帧已按显示方向旋转，时长单位为 100 纳秒。图片直接使用原件。
+    // 一次调用生成已旋转的首帧并读取原视频属性。
     final input = video ? 'frame.ppm' : original;
-    final ticks = video
-        ? int.tryParse((await run('video_frame', [original])).trim())
+    final videoExif = video
+        ? _videoExif(await run('video_frame', [original]))
         : null;
     final header = await run('vipsheader', ['-a', input]);
-    final exif = video ? <String, dynamic>{} : windowsExif(header);
-    if (ticks != null) exif['Duration'] = (ticks / 10000000).round();
+    final exif = videoExif ?? windowsExif(header);
 
     /// vipsheader 返回未经自动旋转的原始宽高。
     int? field(String key) => int.tryParse(
@@ -159,6 +158,21 @@ class WindowsMedia {
       'hash1': await _hash(File(p.join(dir.path, 'hash.png'))),
       'exif': exif.isEmpty ? null : jsonEncode(exif),
     };
+  }
+
+  /// 解析原生视频属性，兼容只输出 100 纳秒时长的旧工具。
+  Map<String, dynamic> _videoExif(String output) {
+    final text = output.trim();
+    final ticks = int.tryParse(text);
+    if (ticks != null) return {'Duration': (ticks / 10000000).round()};
+    if (text.isEmpty) return {};
+    try {
+      final data = jsonDecode(text);
+      if (data is Map<String, dynamic>) return data;
+    } on FormatException {
+      // 可选元数据损坏时仍可使用已生成的首帧。
+    }
+    return {};
   }
 
   /// 最长边 100px 的直通 RGBA 像素编码为十六进制 ThumbHash。

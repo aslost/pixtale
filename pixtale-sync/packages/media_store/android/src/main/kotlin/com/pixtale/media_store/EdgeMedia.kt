@@ -45,7 +45,7 @@ private fun Size.decodeSample(): Int {
 
 /// 系统解码原件并应用方向和色彩空间。
 private fun readImage(file: File): Source {
-    val tags = readImageMetadata(file)
+    val tags = readMediaMetadata(file)
     // 个别文件的 EXIF 损坏时仍可上传图片。
     val exif = try { tags.uploadExif() } catch (_: Exception) { JSONObject() }
     if (Build.VERSION.SDK_INT >= 28) {
@@ -93,7 +93,14 @@ private fun readVideo(file: File): Source {
         val height = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toInt()
         val rotation = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
         val size = if (rotation % 180 == 0) Size(width, height) else Size(height, width)
-        val exif = JSONObject()
+        // 可选视频标签损坏时仍保留视频时长并继续生成封面。
+        val exif = try {
+            JSONObject(readVideoExif(file,
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE),
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)))
+        } catch (_: Exception) {
+            JSONObject()
+        }
         reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let {
             exif.put("Duration", (it / 1000.0).roundToInt())
         }
