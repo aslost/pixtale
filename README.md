@@ -1,35 +1,27 @@
 <div align="center">
-    <img src="https://img.mornglow.top/logo.png" width="64px" />
+    <img src="https://img.mornglow.top/pixtale.webp" />
     <h1 align="center">Pixtale</h1>
-    <strong align="center">一个自托管瀑布流相册应用</strong>
-    <p></p>
-    <img alt="Cloudflare online" src="https://img.shields.io/badge/Cloudflare-online-F38020?labelColor=black&logo=cloudflare&logoColor=white&style=flat-square">
-    <img alt="Docker" src="https://img.shields.io/badge/docker-ready-2496ED?labelColor=black&logo=docker&logoColor=white&style=flat-square">
-    <img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue?labelColor=black&style=flat-square">
+    <strong align="center">一个自托管云相册应用</strong>
     <p>
-        <a href="https://pixtale.mornglow.top">在线演示</a> · <a href="https://pixtale.aslost.com">部署文档</a> ·
         <a href="README_EN.md">English</a> | 简体中文
     </p>
+    <img alt="Cloudflare" src="https://img.shields.io/badge/Cloudflare-F38020?logo=cloudflare&logoColor=white">
+    <img alt="Docker" src="https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white">
+    <img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </div>
 
 ## 💡 前言
 
-**Pixtale** 是一个自托管的云端存储相册应用，使用 **本地、对象存储、Hugging Face** 等方式作为存储空间，配合本项目的同步工具可自动将电脑照片同步至云端，支持 **Cloudflare Workers** 和 **Docker** 部署
+Pixtale 是一个自托管的云端相册应用，用于自动备份手机和电脑照片视频到云端，使用本地、对象存储、Hugging Face 等方式作为存储空间，支持 Cloudflare Workers 和 Docker 部署
 
-## 💻 项目预览
+## 🖥️ 安装
 
-<table>
-  <tr>
-    <td><img src="https://img.mornglow.top/demo.jpg" /></td>
-    <td><img src="https://img.mornglow.top/demo1.jpg" /></td>
-  </tr>
-  <tr>
-    <td><img src="https://img.mornglow.top/demo2.jpg" /></td>
-    <td><img src="https://img.mornglow.top/demo3.jpg" /></td>
-  </tr>
-</table>
+- [部署教程](https://pixtale.aslost.com)
+- [在线演示](https://pixtale.mornglow.top)
 
 ## ✨ 功能
+
+- **💰 零成本使用**： 可部署到 Cloudflare Workers 无需购买服务器
 
 - **🖼️ 瀑布流列表**：瀑布流无限滚动，采用游标分页+虚拟滚动优化性能
 
@@ -62,4 +54,4 @@
 
 ## 📄 许可证
 
-`Pixtale` 是基于 [AGPL-3.0](LICENSE) 许可证的开源软件
+`Pixtale` 是基于 [MIT](LICENSE) 许可证的开源软件

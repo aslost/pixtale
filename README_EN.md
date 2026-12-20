@@ -1,36 +1,27 @@
 <div align="center">
-    <img src="https://img.mornglow.top/logo.png" width="64px" />
+    <img src="https://img.mornglow.top/pixtale.webp" />
     <h1 align="center">Pixtale</h1>
-    <strong align="center">A self-hosted waterfall photo gallery app</strong>
-    <p></p>
-    <img alt="Cloudflare online" src="https://img.shields.io/badge/Cloudflare-online-F38020?labelColor=black&logo=cloudflare&logoColor=white&style=flat-square">
-    <img alt="Docker" src="https://img.shields.io/badge/docker-ready-2496ED?labelColor=black&logo=docker&logoColor=white&style=flat-square">
-    <img alt="AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue?labelColor=black&style=flat-square">
+    <strong align="center">A self-hosted cloud photo gallery app.</strong>
     <p>
-        <a href="https://pixtale.mornglow.top">Live Demo</a> · <a href="https://pixtale.aslost.com/en">Deployment Guide</a> ·
         English | <a href="README.md">简体中文</a>
     </p>
+    <img alt="Cloudflare" src="https://img.shields.io/badge/Cloudflare-F38020?logo=cloudflare&logoColor=white">
+    <img alt="Docker" src="https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white">
+    <img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue">
 
 </div>
 
 ## 💡 Introduction
 
-Pixtale is a self-hosted cloud photo gallery powered by local storage, object storage, or Hugging Face. Use its companion sync tool to automatically sync photos from your computer to the cloud, and deploy via Cloudflare Workers or Docker.
+Self-hosted cloud photo gallery for automatic mobile & desktop backup, with local, object storage, and Hugging Face backends; deploy on Cloudflare Workers or Docker.
 
-## 💻 Screenshots
-
-<table>
-  <tr>
-    <td><img src="https://img.mornglow.top/demo.jpg" /></td>
-    <td><img src="https://img.mornglow.top/demo1.jpg" /></td>
-  </tr>
-  <tr>
-    <td><img src="https://img.mornglow.top/demo2.jpg" /></td>
-    <td><img src="https://img.mornglow.top/demo3.jpg" /></td>
-  </tr>
-</table>
+## 🖥️ Installation
+- [Deployment Guide](https://pixtale.aslost.com)
+- [Live Demo](https://pixtale.mornglow.top)
 
 ## ✨ Features
+
+- **💰 Zero-cost hosting:** Deploy to Cloudflare Workers with no server needed.
 
 - **🖼️ Masonry Gallery:** Infinite scrolling with cursor pagination and virtualized rendering for improved performance.
 
@@ -64,4 +55,4 @@ Pixtale is a self-hosted cloud photo gallery powered by local storage, object st
 
 ## 📄 License
 
-`Pixtale` is open-source software licensed under the [AGPL-3.0](LICENSE).
+`Pixtale` is open-source software licensed under the [MIT](LICENSE).
