@@ -21,30 +21,7 @@ Pixtale 是一个自托管的云端相册应用，用于自动备份手机和电
 
 ### 一键部署到 Cloudflare
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/aslost/pixtale/tree/main/pixtale-next)
-
-1. 点击按钮，按提示授权并等待部署完成，D1 和 KV 会自动创建。
-2. 打开 Worker 的「设置 → 变量和密钥」，以「密钥」类型添加以下三项并部署。不要填到「构建」下的变量中。
-
-   | 名称 | 说明 |
-   | --- | --- |
-   | `JWT_SECRET` | 登录签名密钥，请使用足够长的随机字符串 |
-   | `ADMIN` | 管理员用户名 |
-   | `PASSWORD` | 管理员密码 |
-
-3. 打开站点，首次访问会自动初始化数据库并创建管理员。密钥未配齐时，页面会提示缺少哪些项。
-
-如需在仪表盘查看 Worker 指标，再添加 `WORKER_NAME`、`CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`。
-
-一键部署不会读取 GitHub 机密。密钥需按部署方式配置，未配齐时页面会显示对应步骤：
-
-| 部署方式 | 密钥配置位置 |
-| --- | --- |
-| 一键部署 | Worker 的「设置 → 变量和密钥」 |
-| GitHub Actions | 仓库的 Settings → Secrets and variables → Actions |
-| Docker | 容器的环境变量 |
-
-同一个 Worker 请只使用一种部署方式。已通过 GitHub Actions 部署的用户可继续使用原方式。一键部署会新建独立的数据库，不会迁移已有数据。
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/korori236/pixtale/tree/main/pixtale-next)
 
 ## ✨ 功能
 

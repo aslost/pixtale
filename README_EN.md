@@ -21,30 +21,7 @@ Self-hosted cloud photo gallery for automatic mobile & desktop backup, with loca
 
 ### One-click deploy to Cloudflare
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/aslost/pixtale/tree/main/pixtale-next)
-
-1. Click the button, authorize access, and wait for the deployment to finish. D1 and KV are created automatically.
-2. In the Worker, open Settings → Variables and Secrets, add these three items with the Secret type, and deploy. Do not add them to the Build variables.
-
-   | Name | Description |
-   | --- | --- |
-   | `JWT_SECRET` | Login signing key; use a long random string |
-   | `ADMIN` | Administrator username |
-   | `PASSWORD` | Administrator password |
-
-3. Open the site. The first visit initializes the database and creates the administrator. If any secret is missing, the page tells you which one.
-
-To see Worker metrics on the dashboard, also add `WORKER_NAME`, `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN`.
-
-One-click deploy does not read GitHub secrets. Configure secrets according to how you deploy; if any are missing, the page shows the matching steps:
-
-| Deployment | Where to set secrets |
-| --- | --- |
-| One-click deploy | Settings → Variables and Secrets in the Worker |
-| GitHub Actions | Settings → Secrets and variables → Actions in the repository |
-| Docker | Container environment variables |
-
-Use only one deployment method per Worker. If you already deploy with GitHub Actions, you can keep doing so. One-click deploy creates a separate database and does not migrate existing data.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/korori236/pixtale/tree/main/pixtale-next)
 
 ## ✨ Features
 
