@@ -36,7 +36,7 @@ export default {
 
     // 密钥未配齐时不进入应用，防止初始化被标记完成却没有创建管理员。
     if (missingSecrets.length) {
-      return withIsolationHeaders(createSetupResponse(missingSecrets, isApi))
+      return withIsolationHeaders(createSetupResponse(request, missingSecrets, isApi))
     }
 
     if (!isApi && !isMedia) {
