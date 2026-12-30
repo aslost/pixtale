@@ -1,24 +1,65 @@
 import { resolveLocale } from '@/lib/locale'
 
-// 这个模块检查 Worker 必需的密钥，未配齐时返回配置提示，避免在缺少管理员信息时完成初始化。
+// 这个模块检查必需的密钥，未配齐时按部署来源返回配置提示，避免在缺少管理员信息时完成初始化。
 
 const REQUIRED_SECRETS = ['JWT_SECRET', 'ADMIN', 'PASSWORD'] as const
 
 type SecretName = (typeof REQUIRED_SECRETS)[number]
-type SecretEnv = Partial<Record<SecretName, string>>
+// cloudflare 为一键部署或命令行部署，github 为 GitHub Actions，docker 为容器，node 为直接运行。
+type DeploySource = 'cloudflare' | 'github' | 'docker' | 'node'
+type SetupEnv = Record<string, string | undefined>
 
-const MESSAGES = {
+interface Guide {
+  steps: string[]
+  note: string
+}
+
+interface SetupMessages {
+  lang: string
+  title: string
+  description: string
+  secrets: Record<SecretName, string>
+  guides: Record<DeploySource, Guide>
+  retry: string
+  api: string
+}
+
+const MESSAGES: Record<'zh' | 'en', SetupMessages> = {
   zh: {
     lang: 'zh-CN',
     title: '还差一步，请配置密钥',
     description: '添加以下密钥后即可开始使用',
     secrets: { JWT_SECRET: '登录签名密钥，使用长随机字符串', ADMIN: '管理员用户名', PASSWORD: '管理员密码' },
-    steps: [
-      '在 Cloudflare 控制台打开此 Worker',
-      '进入<b>设置 → 变量和密钥</b>，类型选择<b>密钥</b>',
-      '添加以上各项并部署',
-    ],
-    note: '不要填到「构建」下的变量中，运行时无法读取。',
+    guides: {
+      cloudflare: {
+        steps: [
+          '在 Cloudflare 控制台打开此 Worker',
+          '进入<b>设置 → 变量和密钥</b>，类型选择<b>密钥</b>',
+          '添加以上各项并部署',
+        ],
+        note: '不要填到「构建」下的变量中，运行时无法读取。',
+      },
+      github: {
+        steps: [
+          '打开用于部署的 GitHub 仓库',
+          '进入<b>Settings → Secrets and variables → Actions</b>，添加或修改以上各项',
+          '在<b>Actions</b>中重新运行 Cloudflare 部署工作流',
+        ],
+        note: '不要只在 Cloudflare 控制台修改，下次部署会被 GitHub 中的值覆盖。',
+      },
+      docker: {
+        steps: [
+          '在<b>docker run</b>的<b>--env</b>参数或 Compose 的<b>environment</b>中添加以上各项',
+          '确认<b>/app/data</b>已挂载到宿主机，避免数据丢失',
+          '删除并重新创建容器',
+        ],
+        note: '仅重启容器不会读取新的环境变量。',
+      },
+      node: {
+        steps: ['在运行环境或<b>.env</b>文件中添加以上各项', '重新启动服务'],
+        note: '环境变量在服务启动时读取。',
+      },
+    },
     retry: '重新检查',
     api: '请先配置密钥：',
   },
@@ -27,12 +68,36 @@ const MESSAGES = {
     title: 'One more step: add your secrets',
     description: 'Add the following secrets to get started',
     secrets: { JWT_SECRET: 'Login signing key, a long random string', ADMIN: 'Administrator username', PASSWORD: 'Administrator password' },
-    steps: [
-      'Open this Worker in the Cloudflare dashboard',
-      'Go to <b>Settings → Variables and Secrets</b> and choose the <b>Secret</b> type',
-      'Add the items above and deploy',
-    ],
-    note: 'Do not add them to the Build variables, which are unavailable at runtime.',
+    guides: {
+      cloudflare: {
+        steps: [
+          'Open this Worker in the Cloudflare dashboard',
+          'Go to <b>Settings → Variables and Secrets</b> and choose the <b>Secret</b> type',
+          'Add the items above and deploy',
+        ],
+        note: 'Do not add them to the Build variables, which are unavailable at runtime.',
+      },
+      github: {
+        steps: [
+          'Open the GitHub repository you deploy from',
+          'Go to <b>Settings → Secrets and variables → Actions</b> and add or update the items above',
+          'Rerun the Cloudflare deployment workflow under <b>Actions</b>',
+        ],
+        note: 'Changes made only in the Cloudflare dashboard are overwritten by the GitHub values on the next deployment.',
+      },
+      docker: {
+        steps: [
+          'Add the items above with <b>--env</b> in <b>docker run</b>, or under <b>environment</b> in Compose',
+          'Make sure <b>/app/data</b> is mounted from the host so your data is kept',
+          'Remove and recreate the container',
+        ],
+        note: 'Restarting the container alone does not load new environment variables.',
+      },
+      node: {
+        steps: ['Add the items above to the environment or the <b>.env</b> file', 'Restart the server'],
+        note: 'Environment variables are read when the server starts.',
+      },
+    },
     retry: 'Check again',
     api: 'Missing secrets: ',
   },
@@ -69,13 +134,20 @@ ul, ol { padding: 0; list-style: none; }
 `
 
 // 返回尚未配置或内容为空的密钥名称。
-function getMissingSecrets(env: SecretEnv): SecretName[] {
+function getMissingSecrets(env: SetupEnv): SecretName[] {
   return REQUIRED_SECRETS.filter((name) => !env[name]?.trim())
 }
 
-// 按请求语言生成配置提示：接口返回 JSON，页面返回与登录页风格一致的 HTML。
-function createSetupResponse(request: Request, missing: SecretName[], isApi: boolean): Response {
+// 读取部署来源，缺失或无法识别时使用当前运行时的默认来源。
+function getDeploySource(env: SetupEnv, fallback: DeploySource): DeploySource {
+  const source = env.DEPLOY_SOURCE
+  return source && Object.hasOwn(MESSAGES.zh.guides, source) ? source as DeploySource : fallback
+}
+
+// 按请求语言和部署来源生成配置提示：接口返回 JSON，页面返回与登录页风格一致的 HTML。
+function createSetupResponse(request: Request, missing: SecretName[], source: DeploySource, isApi: boolean): Response {
   const messages = MESSAGES[resolveLocale(request.headers.get('accept-language'))]
+  const guide = messages.guides[source]
   const headers = { 'Cache-Control': 'no-store' }
 
   if (isApi) {
@@ -85,7 +157,7 @@ function createSetupResponse(request: Request, missing: SecretName[], isApi: boo
   // 与根布局一致：仅显式 light 时启用浅色，其余默认深色。
   const isLight = /(?:^|;\s*)theme=light(?:;|$)/.test(request.headers.get('cookie') ?? '')
   const secrets = missing.map((name) => `<li><code>${name}</code><span>${messages.secrets[name]}</span></li>`).join('')
-  const steps = messages.steps.map((step) => `<li>${step}</li>`).join('')
+  const steps = guide.steps.map((step) => `<li>${step}</li>`).join('')
   const html = `<!doctype html>
 <html lang="${messages.lang}" class="${isLight ? 'light' : 'dark'}">
 <head>
@@ -106,7 +178,7 @@ function createSetupResponse(request: Request, missing: SecretName[], isApi: boo
 </header>
 <ul class="secrets">${secrets}</ul>
 <ol class="steps">${steps}</ol>
-<p class="note">${messages.note}</p>
+<p class="note">${guide.note}</p>
 <a class="retry" href="">${messages.retry}</a>
 </main>
 </body>
@@ -118,5 +190,5 @@ function createSetupResponse(request: Request, missing: SecretName[], isApi: boo
   })
 }
 
-export { createSetupResponse, getMissingSecrets }
-export type { SecretEnv }
+export { createSetupResponse, getDeploySource, getMissingSecrets }
+export type { SetupEnv }

@@ -36,7 +36,15 @@ Self-hosted cloud photo gallery for automatic mobile & desktop backup, with loca
 
 To see Worker metrics on the dashboard, also add `WORKER_NAME`, `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN`.
 
-If you already deploy with GitHub Actions, you can keep doing so. One-click deploy creates a separate database and does not migrate existing data.
+One-click deploy does not read GitHub secrets. Configure secrets according to how you deploy; if any are missing, the page shows the matching steps:
+
+| Deployment | Where to set secrets |
+| --- | --- |
+| One-click deploy | Settings → Variables and Secrets in the Worker |
+| GitHub Actions | Settings → Secrets and variables → Actions in the repository |
+| Docker | Container environment variables |
+
+Use only one deployment method per Worker. If you already deploy with GitHub Actions, you can keep doing so. One-click deploy creates a separate database and does not migrate existing data.
 
 ## ✨ Features
 

@@ -37,6 +37,8 @@ export default defineConfig({
       DB: bindings.d1({ id: process.env.D1_DATABASE_ID || undefined }),
       KV: bindings.kv({ id: process.env.KV_NAMESPACE_ID || undefined }),
       NEXT_PUBLIC_RUNTIME: bindings.text("edge"),
+      // 部署来源决定密钥未配齐时显示哪种配置步骤。
+      DEPLOY_SOURCE: bindings.text(process.env.GITHUB_ACTIONS ? "github" : "cloudflare"),
       ...secrets,
     },
   }),
