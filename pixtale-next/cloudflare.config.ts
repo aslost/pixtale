@@ -1,5 +1,16 @@
 import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
 
+// 一键部署（Workers Builds）首次部署时还没有密钥，声明后会直接报错，因此不声明，由用户部署后在控制台添加。
+// 其他部署方式仍声明密钥，缺少时阻止部署。
+const secrets = process.env.WORKERS_CI ? {} : {
+  JWT_SECRET: bindings.secret(),
+  ADMIN: bindings.secret(),
+  PASSWORD: bindings.secret(),
+  WORKER_NAME: bindings.secret(),
+  CLOUDFLARE_ACCOUNT_ID: bindings.secret(),
+  CLOUDFLARE_API_TOKEN: bindings.secret(),
+};
+
 export default defineConfig({
   worker: defineWorker({
     name: process.env.WORKER_NAME || "pixtale",
@@ -26,12 +37,7 @@ export default defineConfig({
       DB: bindings.d1({ id: process.env.D1_DATABASE_ID || undefined }),
       KV: bindings.kv({ id: process.env.KV_NAMESPACE_ID || undefined }),
       NEXT_PUBLIC_RUNTIME: bindings.text("edge"),
-      JWT_SECRET: bindings.secret(),
-      ADMIN: bindings.secret(),
-      PASSWORD: bindings.secret(),
-      WORKER_NAME: bindings.secret(),
-      CLOUDFLARE_ACCOUNT_ID: bindings.secret(),
-      CLOUDFLARE_API_TOKEN: bindings.secret(),
+      ...secrets,
     },
   }),
 });

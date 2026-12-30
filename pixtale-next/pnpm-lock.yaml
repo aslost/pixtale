@@ -208,6 +208,7 @@ importers:
       typescript:
         specifier: ~5.6.3
         version: 5.6.3
+    optionalDependencies:
       vite:
         specifier: 8.3.0
         version: 8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)
