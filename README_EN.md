@@ -21,7 +21,7 @@ Self-hosted cloud photo gallery for automatic mobile & desktop backup, with loca
 
 ### One-click deploy to Cloudflare
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/korori236/pixtale/tree/main/pixtale-next)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/aslost/pixtale/tree/main/pixtale-next)
 
 ## ✨ Features
 
