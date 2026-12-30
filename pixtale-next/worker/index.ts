@@ -1,5 +1,6 @@
 import { app, media } from '@/server/server'
 import { runScheduled } from '@/server/task'
+import { createSetupResponse, getDeploySource, getMissingSecrets, type SetupEnv } from '@/server/lib/setup'
 
 // 这个模块是 Cloudflare Worker 入口：API 和媒体请求走 Hono，页面请求走 vinext。
 
@@ -26,10 +27,17 @@ function withIsolationHeaders(response: Response) {
 
 export default {
   // 按路径分流 HTTP 请求，并给响应补上跨源隔离头。
-  async fetch(request: Request, env: unknown, ctx: unknown) {
+  async fetch(request: Request, env: SetupEnv, ctx: unknown) {
     const { pathname, search } = new URL(request.url)
     const isApi = pathname === '/api' || pathname.startsWith('/api/')
     const isMedia = pathname === '/media' || pathname.startsWith('/media/')
+
+    const missingSecrets = getMissingSecrets(env)
+
+    // 密钥未配齐时不进入应用，防止初始化被标记完成却没有创建管理员。
+    if (missingSecrets.length) {
+      return withIsolationHeaders(createSetupResponse(request, missingSecrets, getDeploySource(env, 'cloudflare'), isApi))
+    }
 
     if (!isApi && !isMedia) {
       const { default: handler } = await import('vinext/server/fetch-handler')
@@ -64,7 +72,12 @@ export default {
   },
 
   // 每 10 分钟清理过期数据，并刷新 Cloudflare 概况缓存。
-  async scheduled(): Promise<void> {
+  async scheduled(_controller: unknown, env: SetupEnv): Promise<void> {
+    // 密钥未配齐时数据库尚未初始化，跳过任务。
+    if (getMissingSecrets(env).length) {
+      return
+    }
+
     await runScheduled()
   },
 }

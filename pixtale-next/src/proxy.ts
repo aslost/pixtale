@@ -6,6 +6,8 @@ import { UserTypeEnum } from '@/server/enums/user-enum';
 import { type AuthInfo } from '@/server/entity/vo/auth';
 import { cache } from '@/server/infra/cache';
 import { setProxyUserHeaders } from '@/server/lib/proxy-user';
+import { getNodeSetupResponse } from '@/server/lib/setup-node';
+import { isEdgeRuntime } from '@/server/const/runtime';
 
 // 这个模块代理页面路由，未登录时跳转登录页。
 
@@ -59,6 +61,15 @@ function nextWithUser(req: NextRequest, authInfo: Pick<AuthInfo, 'userId' | 'typ
 export async function proxy(req: NextRequest) {
 
   const { pathname } = req.nextUrl;
+
+  // Worker 在入口处检查密钥，这里只处理 Docker 和 Node 部署。
+  if (!isEdgeRuntime()) {
+    const setupResponse = await getNodeSetupResponse(req, false);
+
+    if (setupResponse) {
+      return setupResponse;
+    }
+  }
 
   // 旧登录路径已废弃，直接返回 404。
   if (pathname === '/login' || pathname.startsWith('/login/')) {

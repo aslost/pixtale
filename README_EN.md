@@ -19,6 +19,10 @@ Self-hosted cloud photo gallery for automatic mobile & desktop backup, with loca
 - [Deployment Guide](https://pixtale.aslost.com)
 - [Live Demo](https://pixtale.mornglow.top)
 
+### One-click deploy to Cloudflare
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/aslost/pixtale/tree/main/pixtale-next)
+
 ## ✨ Features
 
 - **💰 Zero-cost hosting:** Deploy to Cloudflare Workers with no server needed.

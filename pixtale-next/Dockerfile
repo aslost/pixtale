@@ -43,6 +43,8 @@ RUN alpine_mirror="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}" \
 
 ENV NODE_ENV=production
 ENV PORT=8082
+# 密钥未配齐时显示 Docker 的配置步骤。
+ENV DEPLOY_SOURCE=docker
 ENV FFMPEG_PATH=/usr/bin/ffmpeg
 
 COPY --from=builder /app/public ./public
