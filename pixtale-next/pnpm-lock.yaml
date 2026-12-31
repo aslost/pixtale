@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  cf@1.0.0-rc.2: 7a7f70d54c0cb0dca716a0a9248e3e31e7bb9beef24fc8c06caad117c3d58345
   masonic@4.1.0: 9e98645e441535e0580e921a9ae06fc34fae8e6c5a930898a4a46b7d1617add8
   yet-another-react-lightbox@3.32.1: 4950cbd94fb030e05ecca72efee0537b7eb5242820d05aafbd98fe8a4da20afa
 
@@ -41,7 +42,7 @@ importers:
         version: 10.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@vinext/cloudflare':
         specifier: ^1.4.0
-        version: 1.4.0(@cloudflare/vite-plugin@2.0.0-rc.3(@types/node@20.19.43)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))(workerd@1.20261119.1))(cf@1.0.0-rc.2(@types/node@20.19.43))(vinext@1.4.6(@types/node@20.19.43)(@vitejs/plugin-react@6.3.0(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(@vitejs/plugin-rsc@0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(next@16.2.10(@babel/core@7.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))
+        version: 1.4.0(@cloudflare/vite-plugin@2.0.0-rc.3(@types/node@20.19.43)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))(workerd@1.20261119.1))(cf@1.0.0-rc.2(patch_hash=7a7f70d54c0cb0dca716a0a9248e3e31e7bb9beef24fc8c06caad117c3d58345)(@types/node@20.19.43))(vinext@1.4.6(@types/node@20.19.43)(@vitejs/plugin-react@6.3.0(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(@vitejs/plugin-rsc@0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(next@16.2.10(@babel/core@7.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))
       better-sqlite3:
         specifier: ^12.6.2
         version: 12.11.1
@@ -195,7 +196,7 @@ importers:
         version: 0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))
       cf:
         specifier: 1.0.0-rc.2
-        version: 1.0.0-rc.2(@types/node@20.19.43)
+        version: 1.0.0-rc.2(patch_hash=7a7f70d54c0cb0dca716a0a9248e3e31e7bb9beef24fc8c06caad117c3d58345)(@types/node@20.19.43)
       eslint:
         specifier: ^9
         version: 9.39.5(jiti@2.7.0)
@@ -9154,13 +9155,13 @@ snapshots:
 
   '@videojs/utils@10.3.0': {}
 
-  '@vinext/cloudflare@1.4.0(@cloudflare/vite-plugin@2.0.0-rc.3(@types/node@20.19.43)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))(workerd@1.20261119.1))(cf@1.0.0-rc.2(@types/node@20.19.43))(vinext@1.4.6(@types/node@20.19.43)(@vitejs/plugin-react@6.3.0(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(@vitejs/plugin-rsc@0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(next@16.2.10(@babel/core@7.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))':
+  '@vinext/cloudflare@1.4.0(@cloudflare/vite-plugin@2.0.0-rc.3(@types/node@20.19.43)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))(workerd@1.20261119.1))(cf@1.0.0-rc.2(patch_hash=7a7f70d54c0cb0dca716a0a9248e3e31e7bb9beef24fc8c06caad117c3d58345)(@types/node@20.19.43))(vinext@1.4.6(@types/node@20.19.43)(@vitejs/plugin-react@6.3.0(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(@vitejs/plugin-rsc@0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(next@16.2.10(@babel/core@7.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))':
     dependencies:
       '@cloudflare/workers-response-store': 1.2.0
       vinext: 1.4.6(@types/node@20.19.43)(@vitejs/plugin-react@6.3.0(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(@vitejs/plugin-rsc@0.5.39(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4)))(next@16.2.10(@babel/core@7.29.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.113.0(sharp@0.34.5)))(react@19.3.1)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))
     optionalDependencies:
       '@cloudflare/vite-plugin': 2.0.0-rc.3(@types/node@20.19.43)(vite@8.3.0(@types/node@20.19.43)(jiti@2.7.0)(terser@5.51.4))(workerd@1.20261119.1)
-      cf: 1.0.0-rc.2(@types/node@20.19.43)
+      cf: 1.0.0-rc.2(patch_hash=7a7f70d54c0cb0dca716a0a9248e3e31e7bb9beef24fc8c06caad117c3d58345)(@types/node@20.19.43)
 
   '@vinext/types@1.0.2': {}
 
@@ -9523,7 +9524,7 @@ snapshots:
 
   caniuse-lite@1.0.30001805: {}
 
-  cf@1.0.0-rc.2(@types/node@20.19.43):
+  cf@1.0.0-rc.2(patch_hash=7a7f70d54c0cb0dca716a0a9248e3e31e7bb9beef24fc8c06caad117c3d58345)(@types/node@20.19.43):
     dependencies:
       '@cloudflare/build-output-utils': 1.0.0-rc.1
       '@cloudflare/config': 1.0.0-rc.1

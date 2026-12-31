@@ -6,6 +6,7 @@ allowBuilds:
   workerd: true
 
 patchedDependencies:
+  cf@1.0.0-rc.2: patches/cf@1.0.0-rc.2.patch
   masonic@4.1.0: patches/masonic@4.1.0.patch
   yet-another-react-lightbox@3.32.1: patches/yet-another-react-lightbox@3.32.0.patch
 

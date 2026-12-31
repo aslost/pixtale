@@ -16,6 +16,8 @@ Pixtale 是一个自托管的云端相册应用，用于自动备份手机和电
 
 ## 🖥️ 安装
 
+[![部署到 Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/aslost/pixtale/tree/dev/pixtale-next)
+
 - [部署教程](https://pixtale.aslost.com)
 - [在线演示](https://pixtale.mornglow.top)
 
